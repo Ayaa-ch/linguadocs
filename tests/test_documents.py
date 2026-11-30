@@ -18,7 +18,6 @@ def _auth(token):
 
 
 def _make_pdf_bytes(text: str = "Hello PDF valid content for testing"):
-    # pdf minimal avec texte via reportlab si dispo sinon pypdf blank + texte ne suffit pas
     try:
         from reportlab.pdfgen import canvas
 
@@ -30,28 +29,22 @@ def _make_pdf_bytes(text: str = "Hello PDF valid content for testing"):
         return buf.getvalue()
     except ImportError:
         # fallback: créer pdf avec reportlab-like via pypdf ne génère pas de texte extractible
-        # on crée un txt déguisé en pdf? Mais on veut un pdf valide, on utilise pdfplumber test avec txt
-        # Alternative: retourner un pdf blank mais le test d'upload ne vérifie pas l'indexation, juste le retour queued
         writer = PdfWriter()
         writer.add_blank_page(width=200, height=200)
         buf = io.BytesIO()
         writer.write(buf)
         buf.seek(0)
-        # ce pdf sera considéré scanné mais l'upload doit quand même réussir (queued)
         return buf.getvalue()
 
 
 def test_upload_pdf_valide(client):
     token = _register_and_token(client)
     pdf_bytes = _make_pdf_bytes("Contenu PDF valide pour test upload")
-    # si reportlab non installé, on aura un pdf blank -> l'upload réussit quand même (queued) mais l'indexation échouera en error
-    # pour garantir un pdf avec texte, on fait un txt si besoin
     r = client.post(
         "/documents",
         headers=_auth(token),
         files={"file": ("test.pdf", pdf_bytes, "application/pdf")},
     )
-    # selon l'environnement reportlab manquant, le pdf peut être blank mais l'upload doit réussir
     assert r.status_code == 201, r.text
     data = r.json()
     assert "id" in data
@@ -60,7 +53,7 @@ def test_upload_pdf_valide(client):
 
 def test_upload_fichier_trop_grand(client):
     token = _register_and_token(client)
-    big = b"a" * (51 * 1024 * 1024)  # 51 MB > 50 MB
+    big = b"a" * (51 * 1024 * 1024)
     r = client.post(
         "/documents",
         headers=_auth(token),
@@ -98,10 +91,8 @@ def test_get_documents_isolation(client):
     r_b = client.get("/documents", headers=_auth(token_b))
     assert r_a.status_code == 200
     assert r_b.status_code == 200
-    # chaque user ne voit que ses docs
     assert all(d["filename"] == "alice.txt" for d in r_a.json()) or len(r_a.json()) == 1
     assert all(d["filename"] == "bob.txt" for d in r_b.json()) or len(r_b.json()) == 1
-    # s'assurer qu'alice ne voit pas bob
     assert not any(d["filename"] == "bob.txt" for d in r_a.json())
     assert not any(d["filename"] == "alice.txt" for d in r_b.json())
 
@@ -114,7 +105,6 @@ def test_delete_document(client):
         files={"file": ("todelete.txt", b"to be deleted", "text/plain")},
     )
     doc_id = r.json()["id"]
-    # attendre un peu que l'indexation se fasse
     time.sleep(0.5)
 
     del_r = client.delete(f"/documents/{doc_id}", headers=_auth(token))
@@ -146,10 +136,8 @@ def test_delete_autre_utilisateur_403(client):
     )
     doc_id = r.json()["id"]
 
-    # bob tente de supprimer le doc d'alice
     r_del = client.delete(f"/documents/{doc_id}", headers=_auth(token_b))
     assert r_del.status_code == 403, f"expected 403 got {r_del.status_code}: {r_del.text}"
 
-    # alice peut toujours voir son doc
     r_get = client.get(f"/documents/{doc_id}", headers=_auth(token_a))
     assert r_get.status_code == 200

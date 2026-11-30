@@ -63,7 +63,6 @@ def test_ask_francais(indexed_user):
         data = r.json()
         assert not data["refused"]
         assert data["question_lang"] == "fr"
-        # réponse en français (vérifiée via lingua ou contenu)
         assert "San Francisco" in data["answer"] or len(data["sources"]) > 0
         mock_gen.assert_called_once()
         # prompt ne doit pas contenir user_id
@@ -90,10 +89,9 @@ def test_ask_anglais(indexed_user):
 def test_ask_hors_domaine(indexed_user):
     client = indexed_user["client"]
     token = indexed_user["token"]
-    # question hors domaine (recette cuisine, pas dans les 3 passages ONU)
-    # seuil temporaire à 0.85 pour garantir le refus (scores ~0.74)
     from linguadocs.settings import settings
 
+    # Seuil 0.85 : les questions hors-domaine scorent ~0.74.
     with patch.object(settings, "refusal_threshold", 0.85):
         with patch("linguadocs.api.routes_ask.generate", new=AsyncMock(return_value="should not be called")) as mock_gen:
             r = client.post(
@@ -121,7 +119,6 @@ def test_ask_cite_sources(indexed_user):
         assert r.status_code == 200
         data = r.json()
         assert len(data["sources"]) >= 1
-        # chaque source a doc_id, filename, page, text, score
         for s in data["sources"]:
             assert "doc_id" in s and "filename" in s and "text" in s
 
@@ -165,17 +162,14 @@ def test_ask_reranker_indisponible_503(indexed_user):
     )
 
     with patch("linguadocs.api.routes_ask.rerank", side_effect=unavailable):
-        # --- mode non-stream ---
         r = client.post("/ask", headers=headers, json=body)
         assert r.status_code == 503, r.text
         detail = r.json()["detail"]
         assert "reranker indisponible" in detail
         assert "Internal Server Error" not in detail
 
-        # --- mode stream ---
         r2 = client.post("/ask", headers=headers, json={**body, "stream": True})
         assert r2.status_code == 503, r2.text
         detail2 = r2.json()["detail"]
         assert "reranker indisponible" in detail2
-        # aucune réponse SSE ne doit démarrer
         assert "text/event-stream" not in r2.headers.get("content-type", "")

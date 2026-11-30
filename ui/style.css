@@ -1,10 +1,4 @@
-﻿/* ============================================================
-   LinguaDocs — UI statique (design Gemini porté en CSS maison)
-   Thème dark par défaut ; .light sur <html> pour le clair.
-   Propriétés logiques => RTL (ar) automatique via dir="rtl".
-   ============================================================ */
-
-:root {
+﻿:root {
   --bg-primary: #0b1120;
   --bg-surface: #151f32;
   --bg-surface-hover: #1e293b;
@@ -74,7 +68,6 @@ a { color: var(--accent); text-decoration: none; }
 
 .hidden { display: none !important; }
 
-/* ---------------------------------------------------------- boutons */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   padding: 10px 18px; border-radius: 12px; border: 1px solid transparent;
@@ -110,7 +103,6 @@ a { color: var(--accent); text-decoration: none; }
 .chip-btn:hover { border-color: var(--accent); }
 .chip-btn.danger:hover { color: var(--err); border-color: rgba(244, 63, 94, 0.4); }
 
-/* ----------------------------------------------------------- champs */
 .label { display: block; font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-bottom: 6px; }
 .input {
   width: 100%; padding: 10px 12px; border-radius: 12px;
@@ -130,7 +122,6 @@ a { color: var(--accent); text-decoration: none; }
 }
 .seg button.active { background: var(--accent-soft); color: var(--accent); }
 
-/* ------------------------------------------------------------- topnav */
 .topnav {
   height: var(--nav-h); flex: 0 0 var(--nav-h);
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -156,10 +147,8 @@ select.lang-select {
   background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border); cursor: pointer;
 }
 
-/* ------------------------------------------------------------- layout */
 .app-layout { display: flex; height: calc(100vh - var(--nav-h)); overflow: hidden; }
 
-/* sidebar */
 .sidebar {
   width: var(--sidebar-w); flex: 0 0 var(--sidebar-w);
   background: var(--bg-surface); border-inline-end: 1px solid var(--border);
@@ -196,7 +185,6 @@ html[dir="rtl"] .doc-item { text-align: right; }
   display: flex; justify-content: space-between;
 }
 
-/* badges statut */
 .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 500; }
 .badge .dot { width: 6px; height: 6px; border-radius: 50%; }
 .badge.indexed { color: var(--ok); } .badge.indexed .dot { background: var(--ok); }
@@ -206,7 +194,6 @@ html[dir="rtl"] .doc-item { text-align: right; }
 .spinner { width: 11px; height: 11px; border: 2px solid rgba(56, 189, 248, 0.25); border-top-color: var(--info); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* ---------------------------------------------------------- workspace */
 .workspace { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg-primary); }
 .chat-header {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
@@ -262,7 +249,6 @@ html[dir="rtl"] .msg.bot { justify-content: flex-end; }
 .typing i:nth-child(2) { animation-delay: 0.15s; } .typing i:nth-child(3) { animation-delay: 0.3s; }
 @keyframes bounce { 0%, 60%, 100% { transform: translateY(0); opacity: 0.5; } 30% { transform: translateY(-4px); opacity: 1; } }
 
-/* empty / hero */
 .hero { flex: 1; overflow-y: auto; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 28px 16px; }
 .hero-robot {
   width: min(100px, 18vw); height: auto; border-radius: 0; background: transparent;
@@ -281,12 +267,10 @@ html[dir="rtl"] .msg.bot { justify-content: flex-end; }
 .eg-item:hover { border-color: var(--accent); }
 .eg-item b { color: var(--accent); font-family: ui-monospace, monospace; }
 
-/* composer */
 .composer { padding: 14px 16px; border-top: 1px solid var(--border); background: var(--bg-surface); }
 .composer form { display: flex; gap: 8px; max-width: 900px; margin: 0 auto; }
 .composer .input { flex: 1; padding: 12px 14px; font-size: 13px; }
 
-/* ------------------------------------------------------------- viewer */
 .viewer {
   width: var(--viewer-w); flex: 0 0 var(--viewer-w);
   background: var(--bg-surface); border-inline-start: 1px solid var(--border);
@@ -299,7 +283,6 @@ html[dir="rtl"] .msg.bot { justify-content: flex-end; }
 .viewer-meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; margin-bottom: 12px; color: var(--text-secondary); }
 .viewer-meta b { color: var(--text-primary); }
 
-/* ------------------------------------------------------------ dialogs */
 .overlay {
   position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
   padding: 16px; background: rgba(2, 6, 23, 0.8); backdrop-filter: blur(4px);
@@ -323,7 +306,6 @@ html[dir="rtl"] .modal-foot { flex-direction: row-reverse; }
 .alert.err { background: rgba(244, 63, 94, 0.1); border: 1px solid rgba(244, 63, 94, 0.3); color: #fda4af; }
 .alert.ok { background: rgba(52, 211, 153, 0.1); border: 1px solid rgba(52, 211, 153, 0.3); color: #6ee7b7; }
 
-/* dropzone upload */
 .dropzone {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   border: 2px dashed var(--border); border-radius: 16px; padding: 34px 16px; cursor: pointer;
@@ -336,12 +318,10 @@ html[dir="rtl"] .modal-foot { flex-direction: row-reverse; }
 .file-list { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--bg-primary); border: 1px solid var(--border); font-size: 12px; }
 .file-list .row { display: flex; justify-content: space-between; gap: 8px; }
 
-/* résultat résumé */
 .summary-text { background: var(--bg-primary); border: 1px solid var(--border); border-radius: 12px; padding: 14px; font-size: 13px; white-space: pre-wrap; }
 .bullets { margin: 12px 0 0; padding-inline-start: 18px; font-size: 12.5px; color: var(--text-secondary); }
 .bullets li { margin-bottom: 6px; }
 
-/* quiz */
 .quiz-q { font-weight: 600; font-size: 13px; margin-bottom: 10px; }
 .quiz-opt {
   display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: start;
@@ -356,7 +336,6 @@ html[dir="rtl"] .modal-foot { flex-direction: row-reverse; }
 .quiz-score { text-align: center; font: 700 20px/1 "Space Grotesk", sans-serif; color: var(--accent); margin: 10px 0; }
 .quiz-expl { font-size: 12px; color: var(--text-secondary); margin-top: 8px; padding: 10px; border-radius: 10px; background: var(--bg-primary); border: 1px solid var(--border); }
 
-/* flashcards */
 .flash-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .flash-card {
   width: 100%; max-width: 420px; height: 210px; cursor: pointer;
@@ -377,17 +356,14 @@ html[dir="rtl"] .modal-foot { flex-direction: row-reverse; }
 .flash-progress { font-size: 11px; color: var(--text-secondary); }
 .flash-counts { display: flex; gap: 14px; font-size: 11px; color: var(--text-secondary); }
 
-/* traduction */
 .translate-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .translate-box { background: var(--bg-primary); border: 1px solid var(--border); border-radius: 12px; padding: 12px; font-size: 12.5px; white-space: pre-wrap; }
 .translate-box h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary); margin-bottom: 8px; }
 [dir="rtl"] .translate-grid { grid-template-columns: 1fr; }
 @media (max-width: 640px) { .translate-grid { grid-template-columns: 1fr; } }
 
-/* account */
 .account-warn { font-size: 12px; color: var(--text-secondary); margin-bottom: 10px; }
 
-/* toast */
 .toast {
   position: fixed; inset-block-end: 16px; inset-inline-end: 16px; z-index: 60;
   max-width: 340px; padding: 12px 14px; border-radius: 12px; font-size: 12px;
@@ -397,7 +373,6 @@ html[dir="rtl"] .modal-foot { flex-direction: row-reverse; }
 .toast.err { border-color: rgba(244, 63, 94, 0.5); color: #fda4af; }
 .toast.ok { border-color: rgba(52, 211, 153, 0.5); color: #6ee7b7; }
 
-/* bannière backend down */
 .api-banner {
   position: fixed; inset-block-start: 0; inset-inline: 0; z-index: 70; transform: translateY(-100%);
   transition: transform 0.25s; text-align: center; padding: 8px;
@@ -405,7 +380,6 @@ html[dir="rtl"] .modal-foot { flex-direction: row-reverse; }
 }
 .api-banner.show { transform: translateY(0); }
 
-/* ------------------------------------------------------------ login / landing */
 .auth-glow {
   position: fixed; inset-block-start: 12%; inset-inline-start: 50%; transform: translateX(-50%);
   width: 900px; height: 550px; border-radius: 50%; pointer-events: none; z-index: 0;
@@ -435,10 +409,9 @@ body.landing { min-height: 100vh; display: flex; flex-direction: column; overflo
 }
 .hero-desc { color: var(--text-secondary); font-size: 15px; line-height: 1.7; max-width: 640px; margin: 0 auto; }
 
-/* [image gauche] -- [carte login AU CENTRE] -- [image droite] */
 .login-stage {
   display: grid;
-  grid-template-columns: 1fr 400px 1fr;   /* colonnes gauche/droite egales => carte pile au centre */
+  grid-template-columns: 1fr 400px 1fr;
   align-items: center;
   gap: 0;
   padding: 12px 0 24px;
@@ -449,15 +422,12 @@ body.landing { min-height: 100vh; display: flex; flex-direction: column; overflo
   object-fit: contain; margin: 0;
   border-radius: 24px; opacity: 0.9; pointer-events: none;
 }
-/* image de gauche : collee a la carte, cote gauche */
 .login-decor-left, .login-decor.order-doc {
   grid-column: 1; justify-self: end; margin-inline-end: 10px;
 }
-/* image de droite : collee a la carte, cote droit */
 .login-decor-right, .login-decor.order-robot {
   grid-column: 3; justify-self: start; margin-inline-start: 10px;
 }
-/* Force les 3 elements sur LA MEME LIGNE (desktop) : image | carte | image */
 @media (min-width: 981px) {
   .login-stage > * { grid-row: 1; }
   .login-stage > img:first-of-type { grid-column: 1; justify-self: end;   margin-inline-end: 20px; }
@@ -512,9 +482,7 @@ body.landing { min-height: 100vh; display: flex; flex-direction: column; overflo
   font-size: 11px; color: var(--text-secondary); position: relative; z-index: 1;
 }
 
-/* -------------------------------------------------------- animations */
 
-/* ------------------------------------------------------------ responsive */
 @media (max-width: 1024px) { :root { --sidebar-w: 250px; --viewer-w: 320px; } }
 @media (max-width: 860px) {
   .app-layout { flex-direction: column; }

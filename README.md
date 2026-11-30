@@ -124,29 +124,30 @@ Four features are **mocked** (`mocks.py`): they simulate a delay so the interfac
 
 Offline retrieval evaluation on an aligned **UN parallel corpus** (EN · FR · ES · AR), using the same chunking and models as the app (`chunks_eval` collection, never the app's `chunks`). Full report: [`docs/results/E4_hybrid.md`](docs/results/E4_hybrid.md) · raw rows: [`docs/results/E4_hybrid.csv`](docs/results/E4_hybrid.csv).
 
-**Protocol** — 96 cross-lingual queries (12 pairs, 8 per pair, stratified sample, seed 42), 317 chunks (200 words, 40 overlap); dense `BAAI/bge-m3`, sparse `Qdrant/bm25`, RRF fusion; `BAAI/bge-reranker-v2-m3`.
+### System Retrieval Performance Evaluation
 
-**Hit@k — cross-lingual, before rerank**
+An offline evaluation was conducted using three query sets: cross-lingual (96 queries), monolingual (100 queries), and exact identifier search (20 queries), covering four languages (FR, AR, EN, ES).
 
-| Strategy | Hit@1 | Hit@3 | Hit@5 | Hit@10 |
-|---|---:|---:|---:|---:|
-| Dense (bge-m3) | 0.156 | 0.417 | 0.562 | 0.729 |
-| BM25 | 0.000 | 0.021 | 0.042 | 0.094 |
-| Hybrid RRF | 0.000 | 0.271 | 0.385 | 0.573 |
+**Comparison of retrieval strategies:**
 
-**Reranking — hybrid, cross-lingual**
-
-| Step | Hit@3 | Hit@5 |
+| Evaluation set | Dense (bge-m3) Hit@3 / Hit@5 | Hybrid RRF Hit@3 / Hit@5 |
 |---|---:|---:|
-| Before rerank | 0.271 | 0.385 |
-| After `bge-reranker-v2-m3` | 0.417 | 0.521 |
-| Δ | +0.146 | +0.136 |
+| Cross-lingual | **41.7% / 56.2%** | 27.1% / 38.5% |
+| Monolingual | 69% / 78% | **100% / 100%** |
+| Exact identifiers | 75% / 75% | **95% / 95%** |
 
-Other sets, without rerank: mono-language (100 queries) — dense 0.69 / 0.78, hybrid 1.00 / 1.00 (Hit@3 / Hit@5); exact identifiers (20 queries) — dense 0.75 / 0.75, hybrid 0.95 / 0.95.
+The results show that:
 
-**Reading** — dense beats hybrid on cross-lingual queries; BM25 cannot cross languages and RRF pulls the correct dense chunk down. Hybrid wins on same-language and exact-identifier queries. The reranker adds ~14 points at fixed `top_n`, but the pipeline ceiling is 0.573: if the gold chunk is not in the 10 hybrid candidates, reranking cannot recover it.
+- **Cross-lingual retrieval:** The dense approach (bge-m3) performs better because it retrieves passages based on semantic similarity, even when the query and the document are written in different languages.
+- **Monolingual retrieval and exact identifiers:** The hybrid approach (Dense + BM25 with RRF fusion) achieves better results by combining semantic search with lexical matching.
 
-**Caveats** — `Hit@k` means "at least one relevant chunk in the top k" (not strict recall over all golds); 8 queries per language pair, no confidence intervals; reranking measured on hybrid only. MRR is not computed by the current harness.
+**Reranking evaluation:**
+
+Reranking with `BAAI/bge-reranker-v2-m3` was tested on the hybrid cross-lingual pipeline. It improves Hit@3 from 27.1% to 41.7% (+14.6 percentage points) and Hit@5 from 38.5% to 52.1% (+13.6 percentage points).
+
+The reranker improves the ranking of retrieved passages, but its performance remains limited to the candidates returned by the initial retrieval stage.
+
+**Conclusion:** The results suggest adapting the retrieval strategy to the query type: dense retrieval for cross-lingual queries, and hybrid retrieval for same-language queries and exact identifier searches.
 
 **Reproduce** — the raw UN files are not versioned; download `UNv1.0.testsets.tar.gz` from [the UN corpus page](https://www.un.org/dgacm/en/content/uncorpus/download), copy `UNv1.0.devset.{ar,en,es,fr}` to `eval/datasets/un/`, then:
 

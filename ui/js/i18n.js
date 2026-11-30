@@ -1,5 +1,4 @@
-﻿/* LinguaDocs i18n — traductions de l'interface (en/fr/es/ar). */
-const isRTL = (lang) => lang === 'ar';
+﻿const isRTL = (lang) => lang === 'ar';
 
 const translations = {
   app_title: {
@@ -28,7 +27,6 @@ const translations = {
   copied: { en: 'Copied!', fr: 'Copié !', es: '¡Copiado!', ar: 'تم النسخ!' },
   save: { en: 'Save', fr: 'Enregistrer', es: 'Guardar', ar: 'حفظ' },
 
-  // Auth
   auth_login_tab: { en: 'Sign In', fr: 'Connexion', es: 'Iniciar Sesión', ar: 'تسجيل الدخول' },
   auth_register_tab: { en: 'Create Account', fr: 'Créer un compte', es: 'Crear Cuenta', ar: 'إنشاء حساب' },
   auth_email: { en: 'Email Address', fr: 'Adresse e-mail', es: 'Correo electrónico', ar: 'البريد الإلكتروني' },
@@ -55,7 +53,6 @@ const translations = {
     ar: 'سيؤدي هذا إلى حذف حسابك وجميع المستندات المفهرسة نهائيًا. اكتب DELETE للتأكيد.',
   },
 
-  // Document Sidebar
   docs_title: { en: 'Documents', fr: 'Documents', es: 'Documentos', ar: 'المستندات' },
   docs_upload_btn: { en: 'Upload Document', fr: 'Téléverser un document', es: 'Subir Documento', ar: 'رفع مستند' },
   docs_search_placeholder: { en: 'Search documents...', fr: 'Rechercher des documents...', es: 'Buscar documentos...', ar: 'البحث في المستندات...' },
@@ -67,7 +64,6 @@ const translations = {
   docs_status_error: { en: 'Error', fr: 'Erreur', es: 'Error', ar: 'خطأ' },
   docs_delete_confirm: { en: 'Delete this document?', fr: 'Supprimer ce document ?', es: '¿Eliminar este documento?', ar: 'هل تريد حذف هذا المستند؟' },
 
-  // Welcome View
   welcome_heading: { en: 'Welcome to LinguaDocs', fr: 'Bienvenue sur LinguaDocs', es: 'Bienvenido a LinguaDocs', ar: 'مرحبًا بك في لينغوادوكس' },
   welcome_subheading: {
     en: 'Your local, privacy-first multilingual RAG assistant. Grounded answers, accurate page citations, quizzes, and summaries.',
@@ -82,7 +78,6 @@ const translations = {
   welcome_eg2: { en: 'What are the limitations or constraints outlined by the authors?', fr: 'Quelles sont les limites ou contraintes exposées par les auteurs ?', es: '¿Cuáles son las limitaciones o restricciones señaladas por los autores?', ar: 'ما هي القيود والمحددات التي ذكرها المؤلفون؟' },
   welcome_eg3: { en: 'Compare the conclusions with the prior baseline studies mentioned.', fr: 'Comparez les conclusions avec les études de référence mentionnées.', es: 'Compara las conclusiones con los estudios de referencia citados.', ar: 'قارن بين الاستنتاجات والدراسات السابقة المرجعية المذكورة.' },
 
-  // Chat Workspace
   chat_placeholder: { en: 'Ask a question about this document...', fr: 'Posez une question sur ce document...', es: 'Haz una pregunta sobre este documento...', ar: 'اطرح سؤالاً حول هذا المستند...' },
   chat_send: { en: 'Ask', fr: 'Envoyer', es: 'Preguntar', ar: 'إرسال' },
   chat_stop: { en: 'Stop Generating', fr: 'Arrêter la génération', es: 'Detener generación', ar: 'إيقاف التوليد' },
@@ -102,14 +97,12 @@ const translations = {
   chat_sources_label: { en: 'Grounded Sources:', fr: 'Sources référencées :', es: 'Fuentes citadas:', ar: 'المصادر المعتمدة:' },
   chat_latency: { en: 'Latency', fr: 'Latence', es: 'Latencia', ar: 'زمن الاستجابة' },
 
-  // Document Viewer
   viewer_title: { en: 'Document Inspector', fr: 'Inspecteur de document', es: 'Inspector de documento', ar: 'معاين المستند' },
   viewer_chunk: { en: 'Chunk', fr: 'Segment', es: 'Fragmento', ar: 'المقطع' },
   viewer_page: { en: 'Page', fr: 'Page', es: 'Página', ar: 'الصفحة' },
   viewer_score: { en: 'Score', fr: 'Score', es: 'Puntuación', ar: 'درجة التطابق' },
   viewer_no_source: { en: 'Click on any citation (e.g. filename · p.1) to view and highlight the exact grounded chunk here.', fr: 'Cliquez sur une citation (ex. nom_fichier · p.1) pour inspecter le segment surligné.', es: 'Haga clic en una cita (ej. archivo · p.1) para inspeccionar el fragmento.', ar: 'انقر على أي استشهاد (مثل: اسم_الملف · ص.1) لمعاينة المقطع المظلل هنا.' },
 
-  // Dialogs
   dialog_upload_title: { en: 'Upload Documents', fr: 'Téléverser des documents', es: 'Subir Documentos', ar: 'رفع مستندات' },
   dialog_upload_drag: { en: 'Select or drag & drop files here', fr: 'Sélectionnez ou glissez-déposez des fichiers ici', es: 'Selecciona o arrastra archivos aquí', ar: 'حدد أو اسحب الملفات وأفلتها هنا' },
   dialog_upload_notice: {
@@ -147,7 +140,6 @@ const translations = {
   dialog_translate_target: { en: 'Target Language', fr: 'Langue cible', es: 'Idioma de destino', ar: 'اللغة الهدف' },
   dialog_translate_btn: { en: 'Translate', fr: 'Traduire', es: 'Traducir', ar: 'ترجمة' },
 
-  // Landing / login page
   hero_meet: { en: 'Meet', fr: 'Découvrez', es: 'Conoce a', ar: 'تعرّف على' },
   hero_name: { en: 'LinguaDocs', fr: 'LinguaDocs', es: 'LinguaDocs', ar: 'لينغوادوكس' },
   hero_suffix: {
@@ -248,7 +240,6 @@ const t = (key, lang) => {
   return entry[lang] || entry['en'] || key;
 };
 
-/* Applique les textes/placeholder + dir RTL sur tous les [data-i18n] / [data-i18n-ph]. */
 function applyI18n(lang) {
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n, lang); });
   document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh, lang); });

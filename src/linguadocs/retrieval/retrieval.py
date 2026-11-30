@@ -12,11 +12,10 @@ except ImportError:
 from linguadocs.settings import settings
 
 client = QdrantClient(url=settings.qdrant_url, check_compatibility=False)
-# bge-m3 : 1024 dim, SANS préfixes "query:/passage:" (convention e5 uniquement)
+# bge-m3 : 1024 dims, sans préfixes query/passage.
 model = SentenceTransformer(settings.embedding_model)
 COL, DIM = "chunks", settings.embedding_dim
 
-# fastembed sparse BM25
 _sparse_model = None
 SPARSE_NAME = "bm25"
 
@@ -27,21 +26,15 @@ def _get_sparse_model():
         try:
             from fastembed import SparseTextEmbedding
 
-            # Qdrant/bm25 est le modèle BM25 léger
             _sparse_model = SparseTextEmbedding(model_name="Qdrant/bm25")
         except Exception as e:
-            # fallback si fastembed non dispo
             print(f"fastembed BM25 non disponible: {e}, fallback hash")
             _sparse_model = None
     return _sparse_model
 
 
 class RerankerUnavailableError(RuntimeError):
-    """Le cross-encoder n'a pas pu être chargé ni exécuté.
-
-    Pas de repli silencieux sur le tri par score : l'appelant doit
-    décider (HTTP 503, sortie d'éval, skip de test).
-    """
+    """Cross-encoder indisponible (chargement ou exécution)."""
 
 
 def _get_reranker():
@@ -57,7 +50,7 @@ def _get_reranker():
         try:
             globals()["_reranker"] = CrossEncoder(settings.reranker_model)
         except Exception as e:
-            # Échec non mis en cache : chaque appel retente le chargement.
+            # Pas de cache d'échec : chaque appel retente.
             raise RerankerUnavailableError(
                 "reranker indisponible : mémoire insuffisante ou chargement échoué "
                 f"({settings.reranker_model} : {e})"
@@ -74,7 +67,6 @@ _sparse_cache: dict[str, models.SparseVector] = {}
 def _text_to_sparse(text: str) -> models.SparseVector:
     if text in _sparse_cache:
         return _sparse_cache[text]
-    # essayer fastembed d'abord
     try:
         m = _get_sparse_model()
         if m is not None:
@@ -124,13 +116,12 @@ def init(reset: bool = False) -> None:
             pass
         return
 
-    # vérifier si la collection a bien les deux configs, sinon recréer
     try:
         info = client.get_collection(COL)
         has_dense = False
         has_sparse = False
         try:
-            # info.config.params.vectors est soit VectorParams soit dict
+            # VectorParams ou dict selon la version Qdrant.
             vectors = info.config.params.vectors
             if isinstance(vectors, dict) and "dense" in vectors:
                 has_dense = True
@@ -163,15 +154,12 @@ def init(reset: bool = False) -> None:
 
 
 def index(user_id: str, items: list[dict]) -> None:
-    # items: list de dict avec au moins "text"
     dense_vecs = model.encode([it["text"] for it in items], normalize_embeddings=True)
-    # sparse via fastembed
     sparse_model = _get_sparse_model()
     sparse_vecs = []
     if sparse_model is not None:
         try:
             texts = [it["text"] for it in items]
-            # fastembed embed renvoie un itérable
             sparse_vecs = list(sparse_model.embed(texts))
         except Exception:
             sparse_vecs = [None] * len(items)
@@ -187,8 +175,7 @@ def index(user_id: str, items: list[dict]) -> None:
         else:
             sparse_vec = _text_to_sparse(it["text"])
 
-        # Pour Qdrant 1.19 avec vectors_config={"dense": ...} et sparse_vectors_config={"bm25": ...}
-        # le PointStruct doit avoir vector={"dense": [...], "bm25": SparseVector}
+        # Qdrant attend un vecteur nommé pour chaque sous-vecteur.
         points.append(
             models.PointStruct(
                 id=str(uuid.uuid4()),
@@ -202,9 +189,7 @@ def index(user_id: str, items: list[dict]) -> None:
     try:
         client.upsert(COL, points=points)
     except Exception as e:
-        # fallback: essayer avec l'ancien format si le nouveau échoue (compatibilité)
         print(f"upsert hybrid failed {e}, fallback dense")
-        # fallback dense seul avec l'ancien format
         fallback_points = []
         for dense_v, it in zip(dense_vecs, items):
             fallback_points.append(
@@ -240,11 +225,7 @@ def get_user_chunks(user_id: int | str) -> list[dict]:
 
 
 def get_doc_chunks(user_id: int | str, doc_id: int | str) -> list[dict]:
-    """Chunks indexés d'un document, triés par index (chunk_key `{doc_id}#{idx}`).
-
-    Utilisé par le viewer latéral : le frontend surligne le chunk source exact
-    (même texte normalisé que celui envoyé au LLM).
-    """
+    """Chunks d'un document, triés par index."""
     if user_id is None:
         raise TypeError("user_id est obligatoire")
     flt = models.Filter(
@@ -286,7 +267,6 @@ def search(user_id: str | None, query: str, k: int = 5, doc_id: str | None = Non
         results = client.query_points(collection_name=COL, query=q, using="dense", query_filter=flt, limit=k, with_payload=True)
         return results.points
     except Exception as e:
-        # fallback pour ancienne collection avec vecteur anonyme
         try:
             results = client.query_points(collection_name=COL, query=q, query_filter=flt, limit=k, with_payload=True)
             return results.points
@@ -300,7 +280,6 @@ def search(user_id: str | None, query: str, k: int = 5, doc_id: str | None = Non
             flt_dict = flt.model_dump(exclude_none=True) if hasattr(flt, "model_dump") else flt.dict(exclude_none=True)  # type: ignore
             url = f"{client._client.rest_uri}/collections/{COL}/points/search"
             resp = httpx.post(url, json={"vector": {"name": "dense", "vector": q} if False else q, "filter": flt_dict, "limit": k, "with_payload": True}, timeout=10.0)
-            # pour vecteur nommé, il faut spécifier `vector_name`
             try:
                 resp = httpx.post(url, json={"vector": q, "filter": flt_dict, "limit": k, "with_payload": True}, timeout=10.0)
                 resp.raise_for_status()
@@ -339,7 +318,7 @@ def search_sparse(user_id: str | None, query: str, k: int = 5, doc_id: str | Non
         )
         return results.points
     except Exception:
-        # fallback in-memory si Qdrant sparse non dispo
+        # Repli dense si le sparse Qdrant est indisponible.
         return search(user_id, query, k, doc_id=doc_id)
 
 
@@ -347,7 +326,7 @@ def search_hybrid(user_id: str | None, query: str, k: int = 5, doc_id: str | Non
     if user_id is None:
         raise TypeError("user_id est obligatoire - filtre manquant")
     flt = _build_filter(user_id, doc_id)
-    # Filtre user_id (+ doc_id si ciblé) TOUJOURS dans chaque sous-requête
+    # Filtre user_id (et doc_id) dans chaque sous-requête.
     q_dense = model.encode(query, normalize_embeddings=True).tolist()
     sparse_q = _text_to_sparse(query)
 
@@ -365,10 +344,9 @@ def search_hybrid(user_id: str | None, query: str, k: int = 5, doc_id: str | Non
             limit=k,
             with_payload=True,
         )
-        # Qdrant RRF retourne déjà fusionné et trié, on garde le score RRF mais on conserve aussi le payload
         return results.points
     except Exception as e:
-        # fallback python RRF si Qdrant fusion non supporté
+        # RRF Python si la fusion Qdrant n'est pas supportée.
         print(f"hybrid fusion fallback {e}")
         dense_hits = search(user_id, query, k=k * 2, doc_id=doc_id)
         sparse_hits = search_sparse(user_id, query, k=k * 2, doc_id=doc_id)

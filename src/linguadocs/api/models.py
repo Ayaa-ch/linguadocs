@@ -21,8 +21,8 @@ class Document(SQLModel, table=True):
     user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
     filename: str = Field(max_length=512)
     mime: str = Field(max_length=128)
-    doc_type: str = Field(max_length=16)  # pdf, txt, md, docx
-    status: str = Field(default="queued", max_length=16)  # queued/processing/indexed/error
+    doc_type: str = Field(max_length=16)
+    status: str = Field(default="queued", max_length=16)
     lang: Optional[str] = Field(default=None, max_length=8)
     n_pages: Optional[int] = Field(default=None)
     error: Optional[str] = Field(default=None, max_length=1024)
@@ -36,9 +36,9 @@ class ChatMessage(SQLModel, table=True):
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
-    doc_id: str = Field(index=True, max_length=64)  # str(doc.uuid), pas de FK stricte
-    role: str = Field(max_length=8)  # user | bot
-    content: str = Field(max_length=8000)  # question ou réponse
+    doc_id: str = Field(index=True, max_length=64)
+    role: str = Field(max_length=8)
+    content: str = Field(max_length=8000)
     sources_json: Optional[str] = Field(default=None, max_length=16000)
     question_lang: Optional[str] = Field(default=None, max_length=8)
     refused: bool = Field(default=False)

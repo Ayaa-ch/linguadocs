@@ -1,15 +1,6 @@
-"""Routes « tools » document : résumé, quiz, flashcards, traduction.
+"""Routes tools : résumé, quiz, flashcards, traduction.
 
-Contrats JSON strictement identiques à mocks.py à la racine (source unique de
-vérité partagée avec l'UI Streamlit archivée). mocks.py est chargé paresseusement
-via importlib (il vit à la racine du repo, hors du package).
-
-Flags settings.use_mock_* (env USE_MOCK_SUMMARY/QUIZ/FLASHCARDS/TRANSLATE,
-défaut true) : si false, la route répond 501 — place réservée aux futures
-vraies routes LLM (Ollama) sans changer le contrat ni le front.
-
-Sécurité : auth JWT obligatoire, ownership du document vérifié en base,
-les champs filename/n_pages viennent du Document serveur (jamais du client).
+Auth JWT et ownership du document obligatoires.
 """
 
 from __future__ import annotations
@@ -32,7 +23,7 @@ from linguadocs.settings import settings
 
 router = APIRouter(tags=["tools"])
 
-# src/linguadocs/api/routes_tools.py -> racine du repo = parents[3]
+# mocks.py vit à la racine du repo, hors du package.
 _MOCKS_PATH = Path(__file__).resolve().parents[3] / "mocks.py"
 _mocks_module: Any = None
 

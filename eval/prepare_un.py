@@ -1,11 +1,4 @@
-"""Prépare le corpus ONU pour l'évaluation.
-
-Entrée  : eval/datasets/un/UNv1.0.devset.{ar,en,es,fr}
-Sortie  : un_corpus.jsonl, un_pairs.jsonl, un_pairs_mono.jsonl,
-          un_pairs_hors_domaine.jsonl
-
-Le chunking reprend celui de l'app (settings.chunk_size / chunk_overlap).
-"""
+"""Prépare le corpus ONU pour l'évaluation."""
 import json
 import sys
 from itertools import permutations
@@ -22,10 +15,8 @@ LANGS = ("ar", "en", "fr", "es")
 DATA_DIR = Path("eval/datasets/un")
 OUT_DIR = Path("eval/datasets")
 
-# Pages de 20 phrases pour le parsing.
 SENTENCES_PER_PAGE = 20
 
-# Phrases trop courtes ignorées.
 MIN_WORDS = 8
 
 
@@ -117,7 +108,6 @@ def chunk_language(sentences: list[str], lang: str) -> tuple[list[dict], dict[in
 
     missing = [i for i, g in gold.items() if not g]
     if missing:
-        # Phrases coupées par le chunker : exclues de l'éval.
         lens = [len(normalize(sentences[i]).split()) for i in missing]
         log(f"  {lang}: {len(missing)} phrase(s) coupées en 2 par le chunker "
             f"({min(lens)}-{max(lens)} mots) -> exclues de l'éval")
@@ -214,9 +204,6 @@ def build_mono(kept, gold_by_lang, langs, user_id: str = "alice",
     return n
 
 
-# --------------------------------------------------------------------------
-# Requêtes hors-domaine
-# --------------------------------------------------------------------------
 HORS_DOMAINE_USER = "alice"
 HORS_DOMAINE_QUERIES = [
     "Comment préparer une paella valencienne traditionnelle ?",

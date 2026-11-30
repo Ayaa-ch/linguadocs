@@ -1,16 +1,13 @@
-/* LinguaDocs — page de connexion (index.html) */
 (function () {
   const $ = (id) => document.getElementById(id);
   const lang = localStorage.getItem("LD_LANG") || "en";
   const theme = localStorage.getItem("LD_THEME") || "dark";
 
-  // thème + langue
   if (theme === "light") document.documentElement.classList.add("light");
   LDI.applyI18n(lang);
   $("lang-select").value = lang;
   $("theme-toggle").innerHTML = theme === "light" ? LD.icon("sun") : LD.icon("moon");
 
-  // session déjà ouverte ?
   if (LD.getToken()) {
     location.href = "app.html";
     return;
@@ -27,7 +24,6 @@
     $("theme-toggle").innerHTML = next === "light" ? LD.icon("sun") : LD.icon("moon");
   });
 
-  // onglets
   function showTab(tab) {
     const isLogin = tab === "login";
     $("tab-login").classList.toggle("active", isLogin);
@@ -56,7 +52,6 @@
     el.classList.remove("hidden");
   }
 
-  // connexion
   $("form-login").addEventListener("submit", async (e) => {
     e.preventDefault();
     hideAlerts();
@@ -78,7 +73,6 @@
     }
   });
 
-  // inscription
   $("form-register").addEventListener("submit", async (e) => {
     e.preventDefault();
     hideAlerts();

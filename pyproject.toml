@@ -45,6 +45,5 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-# pytest-timeout est un garde-fou : sans timeout, un test bloque (le suite
-# charge bge-m3 + le reranker) peut figer la session indefiniment.
+# Garde-fou : bge-m3 + reranker peuvent bloquer la suite.
 timeout = 600

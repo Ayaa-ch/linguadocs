@@ -14,7 +14,6 @@ import sys
 import time
 from pathlib import Path
 
-# Utilise tous les cœurs logiques pour l'indexation.
 import torch
 
 torch.set_num_threads(os.cpu_count() or 4)
@@ -33,7 +32,7 @@ from linguadocs.retrieval.retrieval import (
 )
 from linguadocs.settings import settings
 
-# Collection d'éval dédiée : ne pas utiliser "chunks".
+# Collection d'éval dédiée, ne jamais écrire dans "chunks".
 EVAL_COLLECTION = "chunks_eval"
 _retrieval.COL = EVAL_COLLECTION
 
@@ -41,13 +40,11 @@ CORPUS_PATH = "eval/datasets/un_corpus.jsonl"
 PAIRS_PATH = "eval/datasets/un_pairs.jsonl"
 HORS_DOMAINE_PATH = "eval/datasets/un_pairs_hors_domaine.jsonl"
 
-# Valeurs par défaut alignées sur l'app.
-DEFAULT_RETRIEVE_K = 10   # routes_ask.py:93 -> search_hybrid(..., k=10)
+DEFAULT_RETRIEVE_K = 10
 DEFAULT_TOP_NS = (3, 5)   # 3 = settings.reranker_top_n (app), 5 = comparaison
 DEFAULT_KS = (1, 3, 5, 10)
 DEFAULT_MODES = "dense,sparse,hybrid"
 
-# Titres lisibles pour l'annexe du rapport
 SET_TITLES = {
     "cross-lingual": "Jeu cross-lingual (ONU, 4 langues)",
     "mono-langue": "Jeu A — requêtes mono-langue (FR→FR, AR→AR, EN→EN, ES→ES)",
@@ -60,9 +57,6 @@ def log(msg: str = "") -> None:
     print(msg, flush=True)
 
 
-# ---------------------------------------------------------------------------
-# Indexation
-# ---------------------------------------------------------------------------
 def index_corpus(path: str = CORPUS_PATH, user_id: str = "alice", batch: int = 64) -> None:
     """Indexe le corpus normalisé dans la collection d'éval."""
     log("Indexation du corpus...")
@@ -100,9 +94,6 @@ def ensure_collection(corpus_path: str = CORPUS_PATH, force: bool = False) -> No
         index_corpus()
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 def _chunk_keys(hits) -> list:
     keys = []
     for h in hits:
@@ -156,9 +147,6 @@ def _sample_pairs(lines: list[dict], limit: int) -> list[dict]:
     return sampled[:limit]
 
 
-# ---------------------------------------------------------------------------
-# Évaluation
-# ---------------------------------------------------------------------------
 def evaluate(modes: dict, ks: list[int], limit: int | None,
              retrieve_k: int, top_ns: list[int],
              rerank_mode: str, rerank_timeout: int, strict_rerank: bool,
@@ -198,8 +186,6 @@ def evaluate(modes: dict, ks: list[int], limit: int | None,
                 log(f"ERREUR : {e}")
                 log("Relancez avec --rerank none (retrieval seul) ou --rerank simule.")
                 sys.exit(1)
-            # Pas d'exit : on continue en mode 'unavailable' pour produire des
-            # résultats (sweep + pipeline sans cross-encoder).
             log(f"!! Reranker indisponible : {e}")
             log("   -> BASCULE sur 'unavailable' : le sweep continue, la colonne "
                 "'apres rerank' sera vide.")
@@ -209,7 +195,6 @@ def evaluate(modes: dict, ks: list[int], limit: int | None,
 
     k_search = max(ks + [retrieve_k])
     max_top = max(top_ns)
-    # Scores denses in-domain, pour situer le seuil de refus.
     in_domain_scores: list[float] = []
 
     for qi, q in enumerate(lines):
@@ -224,13 +209,12 @@ def evaluate(modes: dict, ks: list[int], limit: int | None,
             hits = fn(q["user_id"], rq, k_search)
             keys = _chunk_keys(hits)
 
-            # Check de refus : dense k=3.
+            # Check de refus : score dense k=3.
             if mode_name == "dense":
                 top3 = list(hits)[:3]
                 in_domain_scores.append(
                     max((getattr(h, "score", 0) or 0) for h in top3) if top3 else 0.0)
 
-            # --- sweep brut : recall@k ---
             for k in ks:
                 rank = _rank_of(keys[:k], rel)
                 stats[mode_name][k][pair].append(1.0 if rank else 0.0)
@@ -263,6 +247,7 @@ def evaluate(modes: dict, ks: list[int], limit: int | None,
     refusal = {}
     if run_refusal:
         refusal = evaluate_refusal()
+        # Scores denses in-domain pour situer le seuil de refus.
         if in_domain_scores:
             refusal["in_domain_min"] = round(min(in_domain_scores), 3)
             refusal["in_domain_mean"] = round(sum(in_domain_scores) / len(in_domain_scores), 3)
@@ -352,9 +337,7 @@ def _pipe_rows(pipe, modes, top_ns) -> list[dict]:
 
 
 def evaluate_refusal(path: str = HORS_DOMAINE_PATH, k: int = 3) -> dict:
-    """Refus hors-domaine — même logique que `api/routes_ask.py` :
-    check DENSE k=3 sur la requête normalisée, refus si best < seuil.
-    """
+    """Refus hors-domaine, même logique que routes_ask."""
     threshold = settings.refusal_threshold
     lines = [json.loads(l) for l in open(path, encoding="utf-8")]
     refus_corrects = 0
@@ -379,9 +362,6 @@ def evaluate_refusal(path: str = HORS_DOMAINE_PATH, k: int = 3) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
-# Rapports
-# ---------------------------------------------------------------------------
 CSV_FIELDS = ["dataset", "mode", "stage", "rerank", "top_n", "k", "query_lang",
               "target_lang", "n", "same_lang", "recall", "pre10_recall", "pre_recall",
               "post_recall", "delta_recall", "rerank_lat_ms", "refus_corrects",
@@ -395,7 +375,6 @@ def write_csv(path: Path, rows, agg, pipe_rows, refusal, cfg, append: bool = Fal
     dataset = cfg.get("label", "eval")
 
     if append and path.exists():
-        # Compatibilité avec les anciens CSV sans colonne "dataset".
         with open(path, newline="", encoding="utf-8") as f:
             old = list(csv.DictReader(f))
         if old and "dataset" not in old[0]:
@@ -486,7 +465,6 @@ def write_markdown(path: Path, rows, agg, pipe_rows, refusal, cfg, modes, ks) ->
             "",
         ]
 
-    # --- sweep ---
     L.append("## 1. Sweep retrieval (avant rerank)")
     L.append("")
     L.append("recall@k = le chunk pertinent est-il dans les k premiers ?")
@@ -524,7 +502,6 @@ def write_markdown(path: Path, rows, agg, pipe_rows, refusal, cfg, modes, ks) ->
                  f"{'même' if r['same_lang'] else 'cross'} | {r['n']} | " + " | ".join(cells) + " |")
     L.append("")
 
-    # --- pipeline ---
     L.append("## 2. Pipeline de production (retrieve_k → rerank → top_n)")
     L.append("")
     L.append("`pre10` = plafond (gold dans les 10 candidats ?) · `avant` = recall@top_n sans "
@@ -541,7 +518,6 @@ def write_markdown(path: Path, rows, agg, pipe_rows, refusal, cfg, modes, ks) ->
         )
     L.append("")
 
-    # --- top 3 vs top 5 ---
     L.append("## 3. Choix de top_n : 3 vs 5")
     L.append("")
     L.append("La **qualité** se mesure ici (recall) ; la **latence côté utilisateur** "
@@ -568,7 +544,6 @@ def write_markdown(path: Path, rows, agg, pipe_rows, refusal, cfg, modes, ks) ->
              "(voir `scripts/bench_ttft.py`).")
     L.append("")
 
-    # --- refus ---
     L.append("## 4. Refus hors-domaine")
     L.append("")
     L.append(f"Check dense k=3 sur {refusal['total']} requêtes hors-domaine, "
@@ -595,7 +570,6 @@ def write_markdown(path: Path, rows, agg, pipe_rows, refusal, cfg, modes, ks) ->
             "",
         ]
 
-    # --- limites ---
     L.append("## 5. Limites")
     L.append("")
     L += [
@@ -617,9 +591,7 @@ def write_markdown(path: Path, rows, agg, pipe_rows, refusal, cfg, modes, ks) ->
     path.write_text("\n".join(L), encoding="utf-8")
 
 
-# ---------------------------------------------------------------------------
 # Annexes : jeux de données complémentaires (dense vs hybrid, sans rerank)
-# ---------------------------------------------------------------------------
 def _agg_at(agg, mode: str, k: int, group: str | None = None):
     for a in agg:
         if a["mode"] == mode and a["k"] == k and (group is None or a["group"] == group):
@@ -661,7 +633,6 @@ def write_appendix(path: Path, results: list[dict], append: bool = True) -> Path
                          f"{q['filename']} | `{q['relevant'][0]}` |")
             L.append("")
 
-    # --- conclusion 3 lignes ---
     L.append("### 6.3 Hybrid se justifie-t-il ?")
     L.append("")
     legacy = _load_legacy_agg(path.with_suffix(".csv"))
@@ -757,7 +728,6 @@ def _write_md(path: Path, lines: list[str], append: bool) -> Path:
     return path
 
 
-# ---------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser(
         description="Eval dense/sparse/hybrid — pipeline fidele a l'app (routes_ask.py)")
@@ -810,7 +780,6 @@ def main():
         log(f"--pipeline-modes ne contient aucun mode evalué ({args.pipeline_modes})")
         sys.exit(1)
 
-    # --- jeux de donnees a evaluer ---
     sets: list[dict] = []
     for spec in args.set:
         parts = spec.split("=")
@@ -832,8 +801,8 @@ def main():
     csv_cfg: dict = {}
 
     for s in sets:
-        # La collection de l'app n'est jamais modifiée.
         if s["collection"] == EVAL_COLLECTION:
+            # Collection d'éval uniquement, jamais celle de l'app.
             _retrieval.COL = EVAL_COLLECTION
             if not args.no_check:
                 ensure_collection(force=args.force_index)

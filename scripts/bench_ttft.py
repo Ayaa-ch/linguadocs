@@ -34,7 +34,7 @@ USER_ID = "ttft_bench"
 QUESTION = "Quels sont les droits de l'enfant ?"
 OLLAMA_URL = "http://localhost:11434"
 MODEL = settings.llm_model
-TRUNC_CHARS = 1200  # test C : max caracteres par chunk
+TRUNC_CHARS = 1200
 
 results = {}
 
@@ -69,7 +69,6 @@ print("\n" + "=" * 55)
 print(f"  Bench TTFT vs taille prompt (modele : {MODEL})")
 print("=" * 55)
 
-# --- Donnees : reuse le PDF du bench latence ---
 # Qdrant si dispo, sinon chunks directs du PDF (memes tailles de prompt)
 pages = parse(PDF_PATH)
 chunks = chunk_pages(pages, chunk_size=400, overlap=50, doc_title="ttft")
@@ -93,7 +92,6 @@ try:
 except Exception as e:
     print(f"  !! Qdrant indisponible ({e}) : fallback chunks directs du PDF")
 
-# --- Warmup : charge le modele en memoire (non mesure) ---
 print("\n  Warmup (chargement modele, non mesure)...")
 with httpx.stream(
     "POST",

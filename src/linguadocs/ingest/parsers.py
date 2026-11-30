@@ -17,7 +17,6 @@ def parse_pdf(path: Path) -> list[Page]:
     with pdfplumber.open(str(path)) as pdf:
         for i, page in enumerate(pdf.pages, start=1):
             txt = page.extract_text() or ""
-            # pdfplumber peut retourner None pour page image
             pages.append(Page(text=txt, page_number=i))
 
     if not pages:
@@ -42,7 +41,7 @@ def parse_md(path: Path) -> list[Page]:
 
 
 def parse_docx(path: Path) -> list[Page]:
-    import docx  # python-docx
+    import docx
 
     document = docx.Document(str(path))
     text = "\n".join([p.text for p in document.paragraphs])

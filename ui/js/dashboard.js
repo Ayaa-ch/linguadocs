@@ -1,31 +1,25 @@
-/* LinguaDocs — workspace (app.html) : documents, chat SSE, viewer, dialogs.
-   Upload + polling de l'indexation, watchdog SSE, viewer avec surlignage. */
-
 (function () {
   if (!LD.requireAuth()) return;
 
   const $ = (id) => document.getElementById(id);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
-  // ---------------------------------------------------------------- état
   let lang = localStorage.getItem("LD_LANG") || "en";
   let docs = [];
   let activeDocId = null;
   let historyLoaded = new Set();
-  let historyCache = {}; // docId -> [{role, content, sources, refused, latency_ms}]
+  let historyCache = {};
   let streaming = false;
   let abortCtrl = null;
   let refreshTimer = null;
   const pageCache = {};
   const chunkCache = {};
 
-  // quiz / flashcards
-  let quizState = null; // {questions, answers, submitted}
-  let flashState = null; // {cards, idx, known, review}
+  let quizState = null;
+  let flashState = null;
 
   const t = (key) => LDI.t(key, lang);
 
-  // ------------------------------------------------------------- thème/i18n
   function applyTheme(theme) {
     document.documentElement.classList.toggle("light", theme === "light");
     $("theme-toggle").innerHTML = theme === "light" ? LD.icon("sun") : LD.icon("moon");
@@ -51,7 +45,6 @@
   $("btn-logout").addEventListener("click", () => LD.logout());
   $("btn-home").addEventListener("click", () => showHero());
 
-  // ------------------------------------------------------------- utilitaires
   function toast(msg, kind) {
     const el = $("toast");
     el.textContent = msg;
@@ -73,7 +66,6 @@
     return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   }
 
-  // ------------------------------------------------------------ dialogs
   function openDialog(id) { $(id).classList.remove("hidden"); }
   function closeDialogs() { $$(".overlay").forEach((o) => o.classList.add("hidden")); }
   $$(".dlg-close").forEach((b) => b.addEventListener("click", closeDialogs));
@@ -96,7 +88,6 @@
     el.className = "alert " + (ok ? "ok" : "err");
   }
 
-  // ------------------------------------------------------------- documents
   function iconFor(doc) {
     return LD.icon("fileText", 15);
   }
@@ -123,7 +114,7 @@
         renderDocs();
         updateChatHeader();
         if (!docs.some(isBusy)) { clearInterval(refreshTimer); refreshTimer = null; }
-      } catch (e) { /* silencieux pendant le polling */ }
+      } catch (e) {}
     }, 2500);
   }
 
@@ -218,7 +209,6 @@
     closeViewer();
   }
 
-  // ------------------------------------------------------------- historique
   async function loadHistoryOnce(docId) {
     if (historyLoaded.has(docId)) { renderMessages(); return; }
     const doc = docs.find((d) => d.id === docId);
@@ -281,7 +271,6 @@
       const m = (historyCache[activeDocId] || [])[Number(cite.dataset.src)];
       if (m && m.sources && m.sources.length) {
         const s = m.sources[Number(cite.dataset.src != null ? 0 : 0)] || m.sources[0];
-        // index de la source cliquée : on retrouve via l'ordre des chips
         const chips = Array.from(cite.parentElement.querySelectorAll(".cite-chip"));
         const i = chips.indexOf(cite);
         openViewer(m.sources[i] || s);
@@ -295,7 +284,6 @@
     }
   });
 
-  // ------------------------------------------------------------------ chat
   function setStreamingUI(on) {
     streaming = on;
     $("btn-stop").classList.toggle("hidden", !on);
@@ -360,7 +348,6 @@
     }
     updateLastBubble();
 
-    // persistance (best-effort)
     try {
       await LD.saveMessage(docId, "user", question, { question_lang: botMsg.question_lang });
       await LD.saveMessage(docId, "bot", botMsg.content, {
@@ -368,7 +355,7 @@
         question_lang: botMsg.question_lang,
         refused: !!botMsg.refused,
       });
-    } catch (e) { /* on n'altère pas l'UI pour l'historique */ }
+    } catch (e) {}
   }
 
   function updateLastBubble() {
@@ -402,7 +389,7 @@
     if (!activeDocId) return;
     historyCache[activeDocId] = [];
     renderMessages();
-    try { await LD.clearHistory(activeDocId); } catch (e) { /* ignore */ }
+    try { await LD.clearHistory(activeDocId); } catch (e) {}
   });
   $("btn-home").addEventListener("click", showHero);
   $$(".eg-item").forEach((el) =>
@@ -412,7 +399,6 @@
     })
   );
 
-  // --------------------------------------------------------------- viewer
   function closeViewer() { $("viewer").classList.add("hidden"); }
   $("btn-close-viewer").addEventListener("click", closeViewer);
 
@@ -449,13 +435,12 @@
       }
     } catch (e) {
       html += `<div>${esc(source.text || "")}</div>`;
-      if (e && e.status === 404) { /* doc supprimé */ }
+      if (e && e.status === 404) {}
     }
     body.innerHTML = html;
   }
   function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 
-  // --------------------------------------------------------------- upload
   let uploadFiles = [];
   $("btn-open-upload").addEventListener("click", () => {
     uploadFiles = [];
@@ -536,7 +521,6 @@
     }
   }
 
-  // -------------------------------------------------------------- résumé
   $("btn-summary").addEventListener("click", () => {
     alertBox("summary-alert", null);
     $("summary-result").classList.add("hidden");
@@ -565,7 +549,6 @@
     } finally { btn.disabled = false; }
   });
 
-  // ----------------------------------------------------------------- quiz
   $("btn-quiz").addEventListener("click", () => {
     quizState = null;
     alertBox("quiz-alert", null);
@@ -634,7 +617,6 @@
     renderQuiz();
   });
 
-  // ---------------------------------------------------------- flashcards
   $("btn-flashcards").addEventListener("click", () => {
     flashState = null;
     alertBox("flash-alert", null);
@@ -687,7 +669,6 @@
   $("btn-flash-known").addEventListener("click", () => { if (flashState) { flashState.known++; flashState.idx++; renderFlash(); } });
   $("btn-flash-review").addEventListener("click", () => { if (flashState) { flashState.review++; flashState.idx++; renderFlash(); } });
 
-  // -------------------------------------------------------------- compte
   $("btn-account").addEventListener("click", () => {
     $("account-email").textContent = LD.getEmail() || "";
     $("account-confirm").value = "";
@@ -706,6 +687,5 @@
     }
   });
 
-  // ---------------------------------------------------------------- init
   loadDocs();
 })();

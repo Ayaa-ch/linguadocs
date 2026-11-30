@@ -35,7 +35,6 @@ def test_isolation_alice_bob(client):
     else:
         assert False, "timeout attente indexed"
 
-    # bob pose question qui cible exactement la phrase secrète
     r = client.post(
         "/ask",
         headers={"Authorization": f"Bearer {token_bob}"},
@@ -46,21 +45,15 @@ def test_isolation_alice_bob(client):
     assert "sources" in data
     sources = data["sources"]
 
-    # vérifier que toutes les sources appartiennent à bob (doc_id de bob uniquement)
-    # bob n'a aucun doc => sources doit être vide ou ne contenir que ses docs (aucun)
-    # donc la phrase secrète ne doit pas apparaître
     for s in sources:
-        # doc_id de bob ne peut pas être celui d'alice
         assert s.get("doc_id") != doc_id, "fuite isolation: bob a reçu doc_id d'alice"
         text = (s.get("text") or "")
         assert secret not in text, "phrase secrète d'alice fuite dans sources de bob"
 
-    # alternative: réponse not found attendue
     if sources:
         # si sources non vides, s'assurer qu'elles ne contiennent pas secret
         assert all(secret not in (s.get("text") or "") for s in sources)
     else:
-        # cas nominal: bob n'a pas de doc, donc pas de source
         assert data["answer"] == "Je ne trouve pas de réponse dans vos documents." or len(sources) == 0
 
     # vérifier côté alice qu'elle retrouve bien sa phrase (mock LLM pour éviter lenteur Ollama)
@@ -95,7 +88,6 @@ def test_search_sans_user_id_leve_typeerror():
 
 
 def test_ask_isolation(client):
-    # alice uploade un fichier avec phrase secrète et attend indexed
     email_alice = f"alice_ask_{uuid.uuid4().hex[:8]}@test.com"
     r = client.post("/auth/register", json={"email": email_alice, "password": "AlicePass123"})
     assert r.status_code == 201
@@ -128,7 +120,6 @@ def test_ask_isolation(client):
     else:
         assert False, "timeout attente indexed"
 
-    # bob appelle POST /ask avec la phrase secrète
     r = client.post(
         "/ask",
         headers={"Authorization": f"Bearer {token_bob}"},
@@ -139,18 +130,14 @@ def test_ask_isolation(client):
     assert "answer" in data and "sources" in data
     sources = data["sources"]
 
-    # la réponse de bob ne doit pas contenir la phrase secrète
     assert secret not in data.get("answer", ""), "fuite dans answer"
     for s in sources:
         assert secret not in (s.get("text") or ""), "phrase secrète fuite dans sources de bob"
-        # sources doivent appartenir à bob uniquement -> doc_id différent
         assert s.get("doc_id") != doc_id
 
-    # bob n'a aucun doc => soit sources vide, soit answer = not found
     if not sources:
         assert data["answer"] == "Je ne trouve pas de réponse dans vos documents."
 
-    # vérification positive: alice retrouve sa phrase via /ask (mock LLM)
     from unittest.mock import AsyncMock, patch
 
     with patch("linguadocs.api.routes_ask.generate", new=AsyncMock(return_value="ok")):

@@ -14,12 +14,10 @@ from linguadocs.settings import settings
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
-# mime réels autorisés
 ALLOWED = {
     "application/pdf": "pdf",
     "text/plain": "txt",
     "text/markdown": "md",
-    # pdfplumber/python-magic peut retourner text/plain pour .md, on gère aussi par extension
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
 }
 EXT_TO_MIME = {
@@ -28,27 +26,22 @@ EXT_TO_MIME = {
     ".md": "text/markdown",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 }
-MAX_SIZE = settings.max_upload_mb * 1024 * 1024  # 50 MB
+MAX_SIZE = settings.max_upload_mb * 1024 * 1024
 
 
 def _detect_mime(content: bytes, filename: str) -> str:
-    # python-magic-bin
     try:
         import magic as magic_lib  # type: ignore
         mime = magic_lib.from_buffer(content, mime=True)
-        # magic can return text/plain for md, normalize via extension
         ext = Path(filename).suffix.lower()
         if ext == ".md" and mime == "text/plain":
             return "text/markdown"
-        # some systems return application/octet-stream for txt
         if mime == "application/octet-stream" and ext in EXT_TO_MIME:
             return EXT_TO_MIME[ext]
         return mime
     except Exception:
         ext = Path(filename).suffix.lower()
         return EXT_TO_MIME.get(ext, "application/octet-stream")
-
-
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -61,7 +54,6 @@ async def upload_document(
     if not file.filename:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nom de fichier manquant")
 
-    # read content (limit 50MB)
     content = await file.read()
     if len(content) > MAX_SIZE:
         raise HTTPException(
@@ -71,7 +63,6 @@ async def upload_document(
     if len(content) == 0:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Fichier vide")
 
-    # vérification extension d'abord (sécurité)
     ext = Path(file.filename).suffix.lower()
     ALLOWED_EXTS = {".pdf", ".txt", ".md", ".docx"}
     if ext not in ALLOWED_EXTS:
@@ -81,7 +72,6 @@ async def upload_document(
         )
 
     mime = _detect_mime(content, file.filename)
-    # si magic dit octet-stream mais extension est valide -> on fait confiance à l'extension
     if mime not in ALLOWED:
         if mime == "application/octet-stream" and ext in EXT_TO_MIME:
             mime = EXT_TO_MIME[ext]
@@ -90,17 +80,10 @@ async def upload_document(
                 status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
                 detail=f"Type MIME réel non supporté: {mime} (fichier: {ext})",
             )
-    # cohérence extension vs mime (évite .exe renommé .txt avec contenu binaire)
     expected_mime = EXT_TO_MIME.get(ext)
-    # autorise txt/md interchangeables (magic retourne text/plain pour .md)
-    if mime != expected_mime and not (ext == ".md" and mime == "text/plain") and mime != "application/octet-stream":
-        # si mismatch sévère (ex: .txt mais mime = application/pdf -> suspect)
-        # on reste tolérant pour pdf/docx car magic est fiable, mais on log via mime réel
-        pass
 
     doc_type = ALLOWED.get(mime)
     if not doc_type:
-        # dernière chance via extension
         doc_type = ALLOWED.get(expected_mime or "")
     if doc_type not in ("pdf", "txt", "md", "docx"):
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=f"Type non supporté: {doc_type}")
@@ -122,10 +105,9 @@ async def upload_document(
     save_path = save_dir / safe_name
     save_path.write_bytes(content)
 
-    # background indexing via ingest/indexer (user_id depuis JWT)
-    # En test (pytest) on indexe de façon synchrone pour que le polling fonctionne (SQLite mémoire)
     import sys as _sys, os as _os
 
+    # Indexation synchrone sous pytest, sinon en arrière-plan.
     if "pytest" in _sys.modules or _os.getenv("PYTEST_CURRENT_TEST"):
         await index_document(doc.id, user.id, save_path, session)
     else:
@@ -195,10 +177,7 @@ async def get_document_chunks(
     user: User = Depends(current_user),
     session: AsyncSession = Depends(get_session),
 ):
-    """Chunks indexés du document, en ordre (texte normalisé = celui vu par le LLM).
-
-    Utilisé par le viewer latéral pour surligner le passage source exact.
-    """
+    """Chunks du document, dans l'ordre."""
     result = await session.exec(select(Document).where(Document.id == doc_id, Document.user_id == user.id))
     doc = result.first()
     if not doc:
@@ -226,13 +205,7 @@ async def get_document_pages(
     user: User = Depends(current_user),
     session: AsyncSession = Depends(get_session),
 ):
-    """Pages du document tel qu'uploadé, en ordre (re-parse du fichier stocké).
-
-    Contrairement aux chunks (fenêtres de 400 mots pouvant chevaucher
-    2 pages), ici chaque entrée = une vraie page physique (PDF) ou le
-    contenu tel quel (TXT/MD/DOCX). Utilisé par l'onglet Pages du viewer.
-    Aucun impact sur l'indexation.
-    """
+    """Pages physiques du document (re-parse du fichier stocké)."""
     result = await session.exec(select(Document).where(Document.id == doc_id, Document.user_id == user.id))
     doc = result.first()
     if not doc:
@@ -260,7 +233,6 @@ async def delete_document(
     user: User = Depends(current_user),
     session: AsyncSession = Depends(get_session),
 ):
-    # vérifier existence puis ownership pour renvoyer 403 si autre utilisateur
     result = await session.exec(select(Document).where(Document.id == doc_id))
     doc_any = result.first()
     if not doc_any:
@@ -270,20 +242,20 @@ async def delete_document(
 
     doc = doc_any
 
-    # delete vectors Qdrant (filtre user_id ET doc_id obligatoire)
+    # Suppression des vecteurs Qdrant.
     try:
         from linguadocs.retrieval.retrieval import delete_user_doc
 
         delete_user_doc(str(user.id), str(doc.id))
     except Exception:
-        # do not fail deletion if Qdrant not reachable
+        # Ne pas échouer si Qdrant est indisponible.
         pass
 
     save_dir = Path(settings.data_dir) / str(user.id) / str(doc.id)
     if save_dir.exists():
         shutil.rmtree(save_dir, ignore_errors=True)
 
-    # delete chat history liée (isolation user_id)
+    # Historique lié au document (isolation user_id).
     try:
         from sqlmodel import delete as _delete
 

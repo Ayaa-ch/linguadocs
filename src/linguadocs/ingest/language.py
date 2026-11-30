@@ -49,23 +49,18 @@ _AR_TATWEEL = "\u0640"
 
 
 def _normalize_arabic(text: str) -> str:
-    # supprimer diacritiques (tashkeel)
     text = _AR_TASHKEEL.sub("", text)
-    # supprimer tatweel
     text = text.replace(_AR_TATWEEL, "")
-    # unifier alef: إ أ آ -> ا
     text = re.sub("[\u0622\u0623\u0625]", "\u0627", text)
     return text
 
 
 def normalize(text: str, lang: str | None = None) -> str:
     # Normalisation unique, sans routage par langue (embeddings multilingues).
-    # `lang` gardé en param optionnel pour compatibilité, mais ignoré :
     # la normalisation arabe est sûre sur texte non-arabe (ne touche que U+0600-U+06FF).
     text = unicodedata.normalize("NFKC", text)
     text = re.sub(r"\s+", " ", text).strip()
 
-    # Toujours appliquée (idempotente hors arabe)
     text = _normalize_arabic(text)
     # re-normalize espaces après suppression diacritiques
     text = re.sub(r"\s+", " ", text).strip()

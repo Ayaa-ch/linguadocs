@@ -6,20 +6,16 @@ from linguadocs.ingest.parsers import Page
 
 
 def _split_paragraphs(text: str) -> list[str]:
-    # double newline = paragraphe
     parts = re.split(r"\n\s*\n", text)
     return [p.strip() for p in parts if p.strip()]
 
 
 def _split_sentences(paragraph: str) -> list[str]:
-    # découpe par . ! ? + arabe ؟ ٫ et newline
-    # garde la ponctuation
     sentences = re.split(r"(?<=[.!?؟۔])\s+|\n+", paragraph)
     return [s.strip() for s in sentences if s.strip()]
 
 
 def _tokens(text: str) -> list[str]:
-    # token simple = mot séparé par whitespace
     return text.split()
 
 
@@ -48,7 +44,6 @@ def chunk_pages(
                 "doc_title": doc_title,
             }
         )
-        # chevauchement: garder overlap derniers tokens
         if overlap > 0 and len(current_tokens) > overlap:
             current_tokens = current_tokens[-overlap:]
         else:
@@ -56,10 +51,9 @@ def chunk_pages(
         chunk_idx += 1
 
     for page in pages:
-        # découpage récursif: paragraphes -> phrases -> tokens
+        # Découpage récursif : paragraphes -> phrases -> tokens.
         paragraphs = _split_paragraphs(page.text)
         if not paragraphs:
-            # texte sans paragraphes clairs -> traiter comme un seul paragraphe
             paragraphs = [page.text]
 
         for para in paragraphs:
@@ -72,7 +66,6 @@ def chunk_pages(
                 if not toks:
                     continue
 
-                # si une phrase dépasse chunk_size, on la découpe en dur
                 pos = 0
                 while pos < len(toks):
                     remaining = chunk_size - len(current_tokens)
@@ -95,16 +88,12 @@ def chunk_pages(
                             current_page = page.page_number
 
 
-        # entre pages, on peut flush pour garder cohérence page, mais on garde overlap
-        # on ne force pas flush inter-page pour respecter chevauchement inter-page
         if current_tokens:
-            # garder page du chunk en cours (première page du chunk)
             pass
         else:
             current_page = page.page_number
 
     if current_tokens:
-        # flush sans overlap final
         text = " ".join(current_tokens)
         chunks.append(
             {

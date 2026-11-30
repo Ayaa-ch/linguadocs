@@ -5,11 +5,7 @@ from linguadocs.retrieval.retrieval import init as qdrant_init, index as qdrant_
 
 
 def _commit_free_bytes() -> int | None:
-    """Commit charge libre (Windows) — psutil n'est pas une dépendance du projet.
-
-    Retourne None si la plateforme ne le permet pas (l'appelant décide alors
-    de ne pas sauter).
-    """
+    """Commit charge libre (Windows)."""
     try:
         import ctypes
 
@@ -114,8 +110,6 @@ def test_reranker():
     from linguadocs.retrieval.retrieval import RerankerUnavailableError, _get_reranker, rerank
 
     # bge-m3 (2,17 Go) + bge-reranker-v2-m3 (2,17 Go) doivent tenir ensemble.
-    # Sous 3 Go de commit libre le CrossEncoder ne se charge pas : on saute
-    # avec un message explicite plutôt que d'abaisser les assertions.
     MIN_COMMIT = 3 * 1024 ** 3
     commit_free = _commit_free_bytes()
     if commit_free is not None and commit_free < MIN_COMMIT:
@@ -150,8 +144,6 @@ def test_reranker():
     assert reranked[0].payload["text"] != "Recette de cuisine paella"
 
 
-# (question, doc_id attendu même langue) — la phrase Charte existe en FR/EN/AR,
-# "1945" est présent dans les 3 versions (marqueur inter-langues).
 MULTILINGUAL_QUERIES = [
     ("Charte des Nations Unies signée à San Francisco", "doc_fr"),
     ("United Nations Charter signed in San Francisco", "doc_en"),
@@ -176,9 +168,7 @@ def test_multilingual_dense_hybrid(indexed_user):
             hits = fn(user_id, question, k=5)
             assert len(hits) > 0, f"{fn.__name__} vide pour {question!r}"
             texts = [h.payload.get("text", "") for h in hits]
-            # pertinent : la phrase Charte (n'importe quelle langue) dans le top-5
             assert any("1945" in t for t in texts), f"{fn.__name__} rate {question!r}"
-            # idéal : le chunk de la même langue est présent
             doc_ids = [h.payload.get("doc_id") for h in hits]
             assert expected_doc in doc_ids, f"{fn.__name__} : {expected_doc} absent pour {question!r}"
 
@@ -220,26 +210,22 @@ def test_multilingual_rerank_sparse(indexed_user):
 
 
 def test_isolation_hybrid(client):
-    # deux utilisateurs, chacun a ses docs, hybrid doit filtrer
     import jwt
     from linguadocs.settings import settings
     from linguadocs.retrieval.retrieval import search_hybrid, init, index
 
-    # alice
     email_a = f"alice_hybrid_{uuid.uuid4().hex[:8]}@test.com"
     r = client.post("/auth/register", json={"email": email_a, "password": "AlicePass123"})
     token_a = r.json()["access_token"]
     payload_a = jwt.decode(token_a, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
     uid_a = payload_a["sub"]
 
-    # bob
     email_b = f"bob_hybrid_{uuid.uuid4().hex[:8]}@test.com"
     r = client.post("/auth/register", json={"email": email_b, "password": "BobPass123"})
     token_b = r.json()["access_token"]
     payload_b = jwt.decode(token_b, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
     uid_b = payload_b["sub"]
 
-    # indexer un doc unique pour alice
     secret = f"SECRET_HYBRID_{uuid.uuid4().hex}"
     init(reset=False)
     from linguadocs.retrieval.retrieval import index as qindex

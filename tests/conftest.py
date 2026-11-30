@@ -12,8 +12,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from linguadocs.main import app
 from linguadocs.api.database import get_session
 
-# Les tests ne doivent JAMAIS écrire dans la collection Qdrant de l'app
-# ("chunks") : ils utilisent une collection dédiée, supprimable sans risque.
+# Collection Qdrant dédiée aux tests, jamais "chunks".
 import linguadocs.retrieval.retrieval as _retrieval
 
 _retrieval.COL = "chunks_test"
@@ -60,7 +59,6 @@ app.dependency_overrides[get_session] = get_test_session
 
 @pytest.fixture(scope="function")
 def client():
-    # nettoyer et recréer les tables avant chaque test (même engine, StaticPool)
     asyncio.run(_drop_tables())
     asyncio.run(_create_tables())
     with TestClient(app) as c:

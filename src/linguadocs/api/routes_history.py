@@ -17,7 +17,7 @@ router = APIRouter(prefix="/history", tags=["history"])
 
 class HistoryIn(BaseModel):
     doc_id: str
-    role: str  # user | bot
+    role: str
     content: str
     sources: list[dict] | None = None
     question_lang: str | None = None
@@ -98,5 +98,4 @@ async def clear_history(
 
 def delete_doc_history_sync(doc_id: str, user_id: uuid.UUID, session) -> None:
     """Appelé lors de DELETE /documents/{id} (même session)."""
-    # version sync appelée depuis route async avec await session.exec
     return None

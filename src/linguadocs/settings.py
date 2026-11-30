@@ -26,8 +26,7 @@ class Settings(BaseSettings):
     embedding_dim: int = 1024
     hybrid_dense_weight: float = 0.7
     hybrid_sparse_weight: float = 0.3
-    # Routes tools (résumé/quiz/flashcards/traduction) : mocks.py tant que le LLM n'est pas branché.
-    # false => la route répond 501 (place aux futures routes Ollama).
+    # false => les routes tools répondent 501 (mocks.py en attendant Ollama).
     use_mock_summary: bool = True
     use_mock_quiz: bool = True
     use_mock_flashcards: bool = True

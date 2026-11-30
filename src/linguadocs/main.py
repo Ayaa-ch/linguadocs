@@ -57,8 +57,7 @@ async def health():
     return {"status": "ok"}
 
 
-# UI statique principale (HTML/CSS/JS maison) — montée APRÈS les routes :
-# /auth, /documents, /ask, /history, /summary... gardent la priorité.
+# Monter l'UI après les routes API pour qu'elles gardent la priorité.
 UI_DIR = Path(__file__).resolve().parents[2] / "ui"
 if UI_DIR.is_dir():
     app.mount("/", StaticFiles(directory=str(UI_DIR), html=True), name="ui")

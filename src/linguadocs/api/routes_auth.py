@@ -86,7 +86,6 @@ async def _delete_account(user: User, session: AsyncSession):
     for d in docs:
         await session.delete(d)
 
-    # 2. supprimer l'utilisateur
     await session.delete(user)
     await session.commit()
     return {"detail": "Compte supprimé"}

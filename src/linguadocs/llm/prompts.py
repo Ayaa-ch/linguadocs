@@ -2,9 +2,7 @@ from __future__ import annotations
 
 
 def _system_prompt(lang: str | None = None) -> str:
-    # Prompt unique multilingue : plus de routage par langue.
-    # `lang` gardé pour compatibilité mais ignoré.
-    # Le cross-lingue est géré par les embeddings, la réponse suit la langue de la question.
+    # Prompt multilingue unique ; `lang` conservé pour compatibilité.
     return (
         "You are LinguaDocs assistant. Follow strictly:\n"
         "- Answer ONLY using the provided context\n"
@@ -28,12 +26,7 @@ def build_prompt(question: str, chunks: list[dict], question_lang: str) -> str:
 
 
 def build_messages(question: str, chunks: list[dict], question_lang: str) -> tuple[str, str]:
-    """Sépare system (règles) et user (contexte + question).
-
-    Utilisé par l'API /api/chat d'Ollama : le template de chat encadre
-    le system avec une autorité que le mode completion brut (/api/generate)
-    ne donne pas — c'est ce cadrage qui empêche qwen3 de raisonner à voix haute.
-    """
+    """Sépare les règles système du contexte utilisateur."""
     system = _system_prompt(question_lang)
     ctx_lines = []
     for i, ch in enumerate(chunks, 1):
@@ -45,8 +38,7 @@ def build_messages(question: str, chunks: list[dict], question_lang: str) -> tup
 
     context = "\n\n".join(ctx_lines) if ctx_lines else "(aucun contexte)"
 
-    # le LLM ne reçoit jamais user_id
-    # Rappel final placé juste avant la réponse (effet de récence).
+    # Le LLM ne reçoit jamais user_id.
     user = (
         f"Contexte:\n{context}\n\n"
         f"Question ({question_lang}): {question}\n"

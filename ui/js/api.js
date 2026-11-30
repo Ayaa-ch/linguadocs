@@ -1,7 +1,3 @@
-/* LinguaDocs — couche API (fetch JWT + SSE /ask + documents + history + tools).
-   Même origine quand la page est servie par FastAPI (:8000) ;
-   sinon repli sur http://localhost:8000 (CORS autorisé côté backend). */
-
 const LD = (() => {
   const API_BASE =
     typeof window.LD_API_BASE !== "undefined"
@@ -22,13 +18,13 @@ const LD = (() => {
     try {
       localStorage.setItem(TOKEN_KEY, token);
       localStorage.setItem(EMAIL_KEY, email);
-    } catch (e) { /* stockage indisponible */ }
+    } catch (e) {}
   }
   function clearSession() {
     try {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(EMAIL_KEY);
-    } catch (e) { /* ignore */ }
+    } catch (e) {}
   }
   function logout() {
     clearSession();
@@ -103,7 +99,6 @@ const LD = (() => {
     return token ? { Authorization: "Bearer " + token } : {};
   }
 
-  /* ------------------------------------------------------------- auth */
   async function login(email, password) {
     const data = await apiCall("/auth/login", {
       method: "POST",
@@ -123,7 +118,6 @@ const LD = (() => {
     clearSession();
   }
 
-  /* -------------------------------------------------------- documents */
   function listDocuments() { return apiCall("/documents", { method: "GET" }); }
   function getDocument(id) { return apiCall("/documents/" + id, { method: "GET" }); }
   function deleteDocument(id) { return apiCall("/documents/" + id, { method: "DELETE" }); }
@@ -135,7 +129,6 @@ const LD = (() => {
   function getPages(id) { return apiCall("/documents/" + id + "/pages", { method: "GET" }); }
   function getChunks(id) { return apiCall("/documents/" + id + "/chunks", { method: "GET" }); }
 
-  /* ---------------------------------------------------------- history */
   function getHistory(docId) {
     return apiCall("/history?doc_id=" + encodeURIComponent(docId) + "&limit=200", { method: "GET" });
   }
@@ -145,7 +138,7 @@ const LD = (() => {
       method: "POST",
       body: JSON.stringify({
         doc_id: docId,
-        role: role, // "user" | "bot"
+        role: role,
         content: String(content).slice(0, 8000),
         sources: extra.sources || [],
         question_lang: extra.question_lang || null,
@@ -157,11 +150,6 @@ const LD = (() => {
     return apiCall("/history?doc_id=" + encodeURIComponent(docId), { method: "DELETE" });
   }
 
-  /* ---------------------------------------------------------------- ask
-     POST /ask stream=true — lit response.body et yield chaque événement :
-     {type:"meta", sources, question_lang, refused, latency_ms}
-     {type:"token", token} | {type:"latency", latency_ms} | {type:"error", error}
-     Refus / question vide : le backend répond en JSON même avec stream=true. */
   async function streamAsk(opts) {
     const onEvent = opts.onEvent;
     let res;
@@ -182,7 +170,7 @@ const LD = (() => {
     }
     if (!res.ok) {
       let detail = "HTTP " + res.status;
-      try { detail = extractDetail(await res.json(), detail); } catch (e) { /* ignore */ }
+      try { detail = extractDetail(await res.json(), detail); } catch (e) {}
       throw new ApiError(detail, res.status, null);
     }
 
@@ -248,19 +236,16 @@ const LD = (() => {
     }
   }
 
-  /* ------------------------------------------------------------- tools */
   function summarize(body) { return apiCall("/summary", { method: "POST", body: JSON.stringify(body) }); }
   function quiz(body) { return apiCall("/quiz", { method: "POST", body: JSON.stringify(body) }); }
   function flashcards(body) { return apiCall("/flashcards", { method: "POST", body: JSON.stringify(body) }); }
   function translate(body) { return apiCall("/translate", { method: "POST", body: JSON.stringify(body) }); }
 
-  /* --------------------------------------------------------- utilitaires */
   function esc(s) {
     return String(s == null ? "" : s)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
-  // chunk_key backend = "{doc_id}#{idx}" → index entier
   function chunkIndexOf(chunkKey) {
     const n = Number.parseInt(String(chunkKey || "").split("#").pop(), 10);
     return Number.isFinite(n) ? n : 0;
@@ -269,8 +254,6 @@ const LD = (() => {
     return String(s || "").replace(/\s+/g, " ").trim();
   }
 
-  /* Icônes Lucide (SVG inline, currentColor, 16px par défaut).
-     Remplacent tous les emojis de l'UI. */
   const ICONS = {
     bookOpen: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
     helpCircle: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
@@ -302,8 +285,6 @@ const LD = (() => {
     return '<svg class="lucide" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + "</svg>";
   }
 
-  /* Retire tous les emojis (Extended_Pictographic) + ZWJ/VS16 résiduels.
-     Appliqué avant affichage des textes générés (chatbot, outils). */
   function stripEmojis(s) {
     return String(s == null ? "" : s)
       .replace(/\p{Extended_Pictographic}/gu, "")

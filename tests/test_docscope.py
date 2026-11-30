@@ -38,7 +38,7 @@ def test_ask_doc_scope(client):
     from unittest.mock import AsyncMock, patch
 
     with patch("linguadocs.api.routes_ask.generate", new=AsyncMock(return_value="ok")):
-        # question sur A ciblée sur doc B => le secret A ne doit JAMAIS apparaître
+        # question sur A ciblée sur doc B => le secret A ne doit jamais apparaître
         r = client.post(
             "/ask",
             headers={"Authorization": f"Bearer {token}"},
@@ -51,7 +51,6 @@ def test_ask_doc_scope(client):
             assert s.get("doc_id") == doc_b, f"fuite doc: {s.get('doc_id')} != {doc_b}"
             assert secret_a not in (s.get("text") or "")
 
-        # question sur A ciblée sur doc A => sources uniquement de A
         r = client.post(
             "/ask",
             headers={"Authorization": f"Bearer {token}"},
@@ -63,7 +62,6 @@ def test_ask_doc_scope(client):
         for s in data["sources"]:
             assert s.get("doc_id") == doc_a, f"fuite doc: {s.get('doc_id')} != {doc_a}"
 
-        # sans doc_id => comportement inchangé (tous les docs)
         r = client.post(
             "/ask",
             headers={"Authorization": f"Bearer {token}"},
@@ -71,7 +69,6 @@ def test_ask_doc_scope(client):
         )
         assert r.status_code == 200, r.text
 
-    # doc_id inexistant => 404
     r = client.post(
         "/ask",
         headers={"Authorization": f"Bearer {token}"},
@@ -79,7 +76,6 @@ def test_ask_doc_scope(client):
     )
     assert r.status_code == 404, r.text
 
-    # doc_id d'un autre utilisateur => 404 (indistinguable d'inexistant)
     email2 = f"scope2_{uuid.uuid4().hex[:8]}@test.com"
     r = client.post("/auth/register", json={"email": email2, "password": "ScopePass123"})
     token2 = r.json()["access_token"]
@@ -92,7 +88,6 @@ def test_ask_doc_scope(client):
 
 
 def test_ask_doc_not_indexed_409(client):
-    # doc existant mais pas indexed => 409
     import asyncio
 
     from sqlmodel import select
