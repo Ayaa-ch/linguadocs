@@ -1,26 +1,10 @@
-"""Prépare le corpus ONU pour l'évaluation — découpage identique à l'app.
+"""Prépare le corpus ONU pour l'évaluation.
 
-Entrée  : eval/datasets/un/UNv1.0.{split}.{lang}
-          (une phrase par ligne ; la ligne i est la MÊME phrase dans les 4 langues)
-Sortie  : eval/datasets/un_corpus.jsonl        (chunks à indexer)
-          eval/datasets/un_pairs.jsonl         (requêtes cross-lingues + gold)
+Entrée  : eval/datasets/un/UNv1.0.devset.{ar,en,es,fr}
+Sortie  : un_corpus.jsonl, un_pairs.jsonl, un_pairs_mono.jsonl,
+          un_pairs_hors_domaine.jsonl
 
-Découpage
----------
-On regroupe les phrases d'une langue DANS LEUR ORDRE D'ORIGINE, puis on
-appelle la fonction de chunking DE L'APP (`ingest.chunker.chunk_pages`) avec
-les mêmes réglages que la production (`settings.chunk_size` / `settings.chunk_overlap`).
-Le texte est normalisé comme dans `ingest/indexer.py` avant d'être découpé.
-
-Le "gold" d'une requête est l'ensemble des chunks qui contiennent la phrase
-gold : avec un chevauchement de 40 mots, une phrase à cheval sur une
-frontière appartient à 2 chunks, les deux sont gold.
-
-Note : le corpus ONU aligné est une CONCATÉNATION de plusieurs documents ONU
-(agendas, rapports) sans séparateur de document. Les chunks peuvent donc
-franchir une frontière de document — l'app ne le fait jamais, car chaque
-upload est un document. C'est une limite connue du jeu de données, pas du
-découpage (voir docs/results/E4_hybrid.md, section « Limites »).
+Le chunking reprend celui de l'app (settings.chunk_size / chunk_overlap).
 """
 import json
 import sys
@@ -38,12 +22,10 @@ LANGS = ("ar", "en", "fr", "es")
 DATA_DIR = Path("eval/datasets/un")
 OUT_DIR = Path("eval/datasets")
 
-# Une "page" de ~20 phrases. Le chunker de l'app ne force PAS de flush entre
-# les pages (le chevauchement est conservé), donc le découpage final est le
-# même qu'avec un document unique — seule la métadonnée "page" change.
+# Pages de 20 phrases pour le parsing.
 SENTENCES_PER_PAGE = 20
 
-# Phrases de moins de N mots : ignorées (titres, Isolated words -> bruit).
+# Phrases trop courtes ignorées.
 MIN_WORDS = 8
 
 
@@ -76,11 +58,7 @@ def load_aligned(split: str = "devset", n: int = 500) -> list[dict]:
 
 
 def filter_sentences(pairs: list[dict], langs=LANGS, min_words: int = MIN_WORDS):
-    """Garde les phrases présentes dans TOUTES les langues, assez longues et sans doublon.
-
-    Toutes les langues doivent être présentes : sinon les index de phrase
-    divergent entre les langues et le gold cross-lingual devient faux.
-    """
+    """Garde les phrases présentes dans toutes les langues, assez longues et sans doublon."""
     seen: set[str] = set()
     kept: list[tuple[int, dict]] = []
     dropped_short = dropped_dup = dropped_missing = 0
@@ -108,10 +86,9 @@ def filter_sentences(pairs: list[dict], langs=LANGS, min_words: int = MIN_WORDS)
 
 
 def chunk_language(sentences: list[str], lang: str) -> tuple[list[dict], dict[int, list[str]]]:
-    """Découpe une langue comme l'app découperait UN document.
+    """Découpe une langue comme un document unique.
 
-    Retourne (chunks, gold) où gold[i] = liste des chunk_keys contenant la
-    phrase i (1 chunk, ou 2 quand la phrase est à cheval sur le chevauchement).
+    Retourne (chunks, gold), gold[i] = chunk_keys contenant la phrase i.
     """
     pages: list[Page] = []
     for start in range(0, len(sentences), SENTENCES_PER_PAGE):
@@ -128,8 +105,7 @@ def chunk_language(sentences: list[str], lang: str) -> tuple[list[dict], dict[in
         c["lang"] = lang
         c["filename"] = f"un_{lang}.txt"
 
-    # Gold : le texte d'un chunk est " ".join(tokens) ; la phrase y apparaît donc
-    # mot pour mot. Recherche par sous-chaîne (exacte, pas d'approximation).
+    # Gold : recherche exacte de la phrase dans le texte du chunk.
     gold: dict[int, list[str]] = {i: [] for i in range(len(sentences))}
     for i, sent in enumerate(sentences):
         needle = " ".join(normalize(sent).split())
@@ -141,10 +117,7 @@ def chunk_language(sentences: list[str], lang: str) -> tuple[list[dict], dict[in
 
     missing = [i for i, g in gold.items() if not g]
     if missing:
-        # Le chunker de l'app peut couper une phrase en deux quand le chunk est
-        # plein (et que la phrase est plus longue que l'overlap de 40 mots) :
-        # la phrase n'est alors contiguë dans AUCUN chunk -> pas de gold possible.
-        # Ces phrases sont exclues de l'éval (et signalées).
+        # Phrases coupées par le chunker : exclues de l'éval.
         lens = [len(normalize(sentences[i]).split()) for i in missing]
         log(f"  {lang}: {len(missing)} phrase(s) coupées en 2 par le chunker "
             f"({min(lens)}-{max(lens)} mots) -> exclues de l'éval")
@@ -217,12 +190,7 @@ def build(pairs: list[dict], langs=LANGS, user_id: str = "alice") -> None:
 
 def build_mono(kept, gold_by_lang, langs, user_id: str = "alice",
                per_lang: int = 25, seed: int = 42) -> int:
-    """Jeu de test mono-langue : 25 requêtes par langue (FR→FR, AR→AR, EN→EN, ES→ES).
-
-    La requête est la phrase source ; le gold est le chunk qui la contient.
-    Sert à mesurer le retrieval EN LANGUE (le cas d'usage dominant), là où le
-    jeu cross-lingual mesure le passage d'une langue à l'autre.
-    """
+    """Jeu mono-langue : 25 requêtes par langue."""
     import random
 
     out = OUT_DIR / "un_pairs_mono.jsonl"
@@ -249,10 +217,6 @@ def build_mono(kept, gold_by_lang, langs, user_id: str = "alice",
 # --------------------------------------------------------------------------
 # Requêtes hors-domaine
 # --------------------------------------------------------------------------
-# Le retrieval ne doit AUCUNE de ces requêtes retrouver dans le corpus ONU :
-# c'est ce que mesure run_hybrid.py (section « refus », seuil settings).
-# Produites ici pour être reproductibles — aucun autre script du dépôt ne
-# générait ce fichier.
 HORS_DOMAINE_USER = "alice"
 HORS_DOMAINE_QUERIES = [
     "Comment préparer une paella valencienne traditionnelle ?",
@@ -279,10 +243,7 @@ HORS_DOMAINE_QUERIES = [
 
 
 def build_hors_domaine(path: Path | None = None) -> Path:
-    """Écrit les 20 requêtes hors-domaine (format {user_id, query, should_refuse}).
-
-    newline="\\n" : le fichier d'origine est en LF pur (pas de CRLF Windows).
-    """
+    """Écrit les 20 requêtes hors-domaine (LF)."""
     out = path if path is not None else (OUT_DIR / "un_pairs_hors_domaine.jsonl")
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         for q in HORS_DOMAINE_QUERIES:

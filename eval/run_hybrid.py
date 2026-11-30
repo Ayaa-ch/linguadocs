@@ -1,33 +1,9 @@
-"""Évaluation du retrieval LinguaDocs — unique point d'entrée de l'éval.
+"""Évaluation du retrieval LinguaDocs (dense / sparse / hybride).
 
-    uv run python eval/run_hybrid.py --help
+Reproduit le pipeline de `api/routes_ask.py` :
+normalize -> search_hybrid(k=10) -> check dense k=3 -> rerank(top_n).
 
-Ce script reproduit le parcours EXACT de `api/routes_ask.py` :
-
-    normalize(question)                              -> routes_ask.py:88
-    search_hybrid(user, norm_q, k=10)                -> routes_ask.py:93
-    refus : search dense k=3, best < REFUSAL_THRESHOLD -> routes_ask.py:111-115
-    rerank(norm_q, hits, top_n=settings.reranker_top_n) -> routes_ask.py:128
-
-Modes : dense | sparse | hybrid
-    `hybrid` est le mode de la production (routes_ask.py:93 fait toujours du
-    hybrid). `dense` et `sparse` servent à justifier ce choix (sweep brut).
-
-Métriques rapportées
---------------------
-sweep retrieval : recall@k (k = 1, 3, 5, 10) par paire de langues
-pipeline        : pre10_recall (plafond : le gold était-il dans les 10 candidats ?)
-                  recall@top_n AVANT rerank  (pre_recall)
-                  recall@top_n APRÈS rerank  (post_recall)
-                  delta = post - pre
-                  rerank_lat_ms
-refus           : taux de refus correct sur les 20 requêtes hors-domaine
-
-top_n est comparé pour 3 et 5 : la QUALITÉ vient d'ici, la LATENCE côté
-utilisateur (prompt) vient de `scripts/bench_ttft.py`.
-
-Collection Qdrant : "chunks_eval" — JAMAIS "chunks", qui est la collection de
-l'app (l'éval ne doit jamais détruire l'index des documents des utilisateurs).
+Utilise la collection Qdrant `chunks_eval`, jamais `chunks`.
 """
 import argparse
 import collections
@@ -38,8 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-# torch utilise par défaut 4 threads (coeurs physiques) : on prend tous les
-# coeurs logiques -> +12% sur l'indexation bge-m3.
+# Utilise tous les cœurs logiques pour l'indexation.
 import torch
 
 torch.set_num_threads(os.cpu_count() or 4)
@@ -58,9 +33,7 @@ from linguadocs.retrieval.retrieval import (
 )
 from linguadocs.settings import settings
 
-# Collection Qdrant DEDIEE a l'eval. L'app indexe les documents des
-# utilisateurs dans "chunks" ; or init(reset=True) supprime TOUTE la
-# collection -> l'eval effacerait l'index de l'app. On isole donc l'eval.
+# Collection d'éval dédiée : ne pas utiliser "chunks".
 EVAL_COLLECTION = "chunks_eval"
 _retrieval.COL = EVAL_COLLECTION
 
@@ -83,8 +56,7 @@ SET_TITLES = {
 
 
 def log(msg: str = "") -> None:
-    """print() flushé : sans ça stdout est bufferisé par bloc et l'utilisateur
-    ne voit RIEN pendant l'indexation (plusieurs minutes avec bge-m3 sur CPU)."""
+    """Affiche immédiatement (flush=True)."""
     print(msg, flush=True)
 
 
@@ -92,12 +64,7 @@ def log(msg: str = "") -> None:
 # Indexation
 # ---------------------------------------------------------------------------
 def index_corpus(path: str = CORPUS_PATH, user_id: str = "alice", batch: int = 64) -> None:
-    """Indexe le corpus dans la collection d'eval.
-
-    Le texte est normalisé comme dans `ingest/indexer.py` (normalize() avant
-    l'indexation) : 384 des 412 phrases arabes du corpus ONU sont modifiées par
-    normalize(), donc un corpus non normalisé ne mesurerait pas la production.
-    """
+    """Indexe le corpus normalisé dans la collection d'éval."""
     log("Indexation du corpus...")
     init(reset=True)
     items = [json.loads(l) for l in open(path, encoding="utf-8")]
@@ -114,11 +81,7 @@ def index_corpus(path: str = CORPUS_PATH, user_id: str = "alice", batch: int = 6
 
 
 def ensure_collection(corpus_path: str = CORPUS_PATH, force: bool = False) -> None:
-    """Vérifie que la collection d'eval contient tout le corpus.
-
-    On compare au nombre RÉEL de chunks du corpus : un seuil fixe (1500) aurait
-    considéré une collection incomplète comme OK, ce qui fausse le recall.
-    """
+    """Vérifie que la collection contient tout le corpus."""
     from qdrant_client import QdrantClient
 
     expected = sum(1 for _ in open(corpus_path, encoding="utf-8"))
@@ -155,13 +118,10 @@ def _rank_of(keys: list, rel: set) -> int | None:
 
 def _rerank_hits(query_text: str, hits: list, top_n: int,
                  mode: str = "reel", timeout: int = 300):
-    """Rerank fidele-app. Retourne (hits_rerankes, lat_ms).
+    """Rerank les candidats et retourne (hits, latence_ms).
 
-    mode='reel'   : vrai cross-encoder bge-reranker-v2-m3 (comme l'app),
-                    avec timeout ; RerankerUnavailableError remonte, sans
-                    re-tri par score.
-    mode='simule' : tri par score (rapide) — ne mesure PAS la qualité du
-                    vrai reranker, seulement la mécanique du pipeline.
+    mode='reel' : cross-encoder bge-reranker-v2-m3.
+    mode='simule' : tri par score, sans cross-encoder.
     """
     if not hits or top_n <= 0:
         return [], 0
@@ -181,10 +141,7 @@ def _rerank_hits(query_text: str, hits: list, top_n: int,
 
 
 def _sample_pairs(lines: list[dict], limit: int) -> list[dict]:
-    """Échantillon STRATIFIÉ : même nombre par paire (qlang, tlang).
-
-    Un `lines[:limit]` prendrait 200 requêtes AR→EN et rien d'autre.
-    """
+    """Échantillon stratifié par paire de langues."""
     import random
 
     grouped: dict = collections.defaultdict(list)
@@ -207,13 +164,7 @@ def evaluate(modes: dict, ks: list[int], limit: int | None,
              rerank_mode: str, rerank_timeout: int, strict_rerank: bool,
              pipeline_modes: list[str] | None = None,
              dataset: str = PAIRS_PATH, run_refusal: bool = True):
-    """Sweep retrieval + pipeline fidele-app + refus hors-domaine.
-
-    `pipeline_modes` = modes qui passent par le reranker reel. Les autres
-    modes ne sont evalues qu'au sweep (recall@k) : le cross-encoder est le
-    goulot d'etroit (~19 s pour 10 chunks de 200 mots), et seul le mode de
-    production (`hybrid`) a besoin d'etre mesure en pipeline complet.
-    """
+    """Sweep retrieval, pipeline avec rerank et refus hors-domaine."""
     pipe_modes = {m for m in (pipeline_modes or modes) if m in modes}
     lines = [json.loads(l) for l in open(dataset, encoding="utf-8")]
     total_available = len(lines)
@@ -223,12 +174,10 @@ def evaluate(modes: dict, ks: list[int], limit: int | None,
             f"(seed=42, {len(lines) // max(1, len({(l['lang'], l['target_lang']) for l in lines}))}"
             f"/paire)")
 
-    # stats[mode][k][(qlang,tlang)] = liste de hits
     stats: dict = {
         m: {k: collections.defaultdict(list) for k in ks}
         for m in modes
     }
-    # pipe[mode][top_n][(qlang,tlang)] = pipeline fidele-app
     pipe: dict = {
         m: {
             tn: collections.defaultdict(
@@ -241,7 +190,7 @@ def evaluate(modes: dict, ks: list[int], limit: int | None,
 
     if rerank_mode == "reel":
         from linguadocs.retrieval.retrieval import RerankerUnavailableError, _get_reranker
-        log("Warm-up reranker bge-reranker-v2-m3 (comme l'app)...")
+        log("Chargement du reranker bge-reranker-v2-m3...")
         try:
             _get_reranker()
         except RerankerUnavailableError as e:
@@ -260,15 +209,14 @@ def evaluate(modes: dict, ks: list[int], limit: int | None,
 
     k_search = max(ks + [retrieve_k])
     max_top = max(top_ns)
-    # Scores denses "in-domain" (le check que fait l'app avant de répondre) :
-    # ils servent à situer le seuil de refus entre le domaine et le hors-domaine.
+    # Scores denses in-domain, pour situer le seuil de refus.
     in_domain_scores: list[float] = []
 
     for qi, q in enumerate(lines):
         if qi % 25 == 0:
             log(f"  query {qi}/{len(lines)}")
         rel = set(q["relevant"])
-        # requete normalisee comme l'app (routes_ask.py:88)
+        # Même normalisation que routes_ask.py.
         rq = normalize(q["query"])
         pair = (q["lang"], q["target_lang"])
 
@@ -276,7 +224,7 @@ def evaluate(modes: dict, ks: list[int], limit: int | None,
             hits = fn(q["user_id"], rq, k_search)
             keys = _chunk_keys(hits)
 
-            # check de refus de l'app : dense k=3 sur larequete normalisee
+            # Check de refus : dense k=3.
             if mode_name == "dense":
                 top3 = list(hits)[:3]
                 in_domain_scores.append(
@@ -287,8 +235,7 @@ def evaluate(modes: dict, ks: list[int], limit: int | None,
                 rank = _rank_of(keys[:k], rel)
                 stats[mode_name][k][pair].append(1.0 if rank else 0.0)
 
-            # --- pipeline fidele-app : retrieve_k candidats -> rerank -> top_n ---
-            # Seuls les modes de `pipeline_modes` passent par le cross-encoder.
+            # Pipeline : retrieve_k candidats -> rerank -> top_n.
             if rerank_mode == "none" or mode_name not in pipe_modes:
                 continue
             cand = list(hits)[:retrieve_k]
@@ -298,9 +245,6 @@ def evaluate(modes: dict, ks: list[int], limit: int | None,
                 rkeys: list = []
                 lat = 0
             else:
-                # UN SEUL rerank des 10 candidats, puis coupe a 3 et a 5 :
-                # le cross-encoder note les 10 dans les deux cas, la latence est
-                # donc identique pour top_n=3 et top_n=5.
                 rrh, lat = _rerank_hits(rq, cand, max_top,
                                          mode=rerank_mode, timeout=rerank_timeout)
                 rkeys = _chunk_keys(rrh)
@@ -451,7 +395,7 @@ def write_csv(path: Path, rows, agg, pipe_rows, refusal, cfg, append: bool = Fal
     dataset = cfg.get("label", "eval")
 
     if append and path.exists():
-        # migration : les lignes existantes n'ont pas la colonne "dataset"
+        # Compatibilité avec les anciens CSV sans colonne "dataset".
         with open(path, newline="", encoding="utf-8") as f:
             old = list(csv.DictReader(f))
         if old and "dataset" not in old[0]:
@@ -581,7 +525,7 @@ def write_markdown(path: Path, rows, agg, pipe_rows, refusal, cfg, modes, ks) ->
     L.append("")
 
     # --- pipeline ---
-    L.append("## 2. Pipeline fidèle à l'app (retrieve_k → rerank → top_n)")
+    L.append("## 2. Pipeline de production (retrieve_k → rerank → top_n)")
     L.append("")
     L.append("`pre10` = plafond (gold dans les 10 candidats ?) · `avant` = recall@top_n sans "
              "rerank · `après` = recall@top_n avec rerank · `Δ` = après − avant")
@@ -684,11 +628,7 @@ def _agg_at(agg, mode: str, k: int, group: str | None = None):
 
 
 def write_appendix(path: Path, results: list[dict], append: bool = True) -> Path:
-    """Écrit les sections « jeux complémentaires » (mono-langue, identifiants).
-
-    `results` = [{"label", "title", "rows", "agg", "modes", "ks", "dataset",
-                   "collection", "n_queries", "questions"}]
-    """
+    """Écrit les sections des jeux complémentaires."""
     L: list[str] = []
     L.append("## 6. Jeux complémentaires — dense vs hybrid (sans rerank)")
     L.append("")
@@ -733,11 +673,7 @@ def write_appendix(path: Path, results: list[dict], append: bool = True) -> Path
 
 
 def _load_legacy_agg(csv_path: Path) -> dict:
-    """Relit les lignes 'cross-lingual' du CSV pour les rappeler dans la conclusion.
-
-    (le jeu cross-lingual a ete mesure avec rerank ; on n'utilise ici que ses
-    lignes 'retrieval', qui sont directement comparables aux jeux sans rerank)
-    """
+    """Relit les lignes cross-lingual du CSV pour la conclusion."""
     out: dict = {}
     if not csv_path.exists():
         return out
@@ -896,8 +832,7 @@ def main():
     csv_cfg: dict = {}
 
     for s in sets:
-        # ATTENTION : la collection de l'app ("chunks") n'est jamais modifiee.
-        # Seul "chunks_eval" peut etre indexe ; les autres sont en lecture seule.
+        # La collection de l'app n'est jamais modifiée.
         if s["collection"] == EVAL_COLLECTION:
             _retrieval.COL = EVAL_COLLECTION
             if not args.no_check:

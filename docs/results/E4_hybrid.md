@@ -44,7 +44,7 @@ recall@k = le chunk pertinent est-il dans les k premiers ?
 | fr → en | cross | 8 | 0.0 | 0.625 | 0.75 | 0.75 |
 | fr → es | cross | 8 | 0.0 | 0.25 | 0.375 | 0.875 |
 
-## 2. Pipeline fidèle à l'app (retrieve_k → rerank → top_n)
+## 2. Pipeline de production (retrieve_k → rerank → top_n)
 
 `pre10` = plafond (gold dans les 10 candidats ?) · `avant` = recall@top_n sans rerank · `après` = recall@top_n avec rerank · `Δ` = après − avant
 
@@ -123,8 +123,8 @@ hors-domaine × 8 utilisateurs (160 mesures).
 |---|---|---|---|
 | **actuelle** : bge-m3 + chunks 200 mots | min 0.372 · médiane **0.571** · max 0.760 | min 0.231 · médiane **0.356** · max 0.519 | 22/160 refusés, **0/15 faux refus** |
 | e5-small + mêmes chunks | min 0.737 · médiane 0.828 · max 0.879 | min 0.693 · médiane 0.773 · max 0.844 | **0/160** refusés |
-| e5-small + corpus ONU 1 phrase/chunk (protocole historique) | médiane 0.886 | médiane 0.778 | 0/20 |
-| bge-m3 + corpus ONU 1 phrase/chunk (protocole historique) | médiane 0.804 | médiane 0.384 | 0/20 |
+| e5-small + corpus ONU 1 phrase/chunk (protocole ONU) | médiane 0.886 | médiane 0.778 | 0/20 |
+| bge-m3 + corpus ONU 1 phrase/chunk (protocole ONU) | médiane 0.804 | médiane 0.384 | 0/20 |
 
 ### 7.2 Pourquoi « ça marchait avant »
 
