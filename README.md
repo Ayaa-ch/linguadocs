@@ -1,8 +1,6 @@
 # LinguaDocs — Local Multilingual RAG Assistant
 
 ![Login](docs/screenshots/01-login.png)
-![Workspace](docs/screenshots/02-welcome.png)
-![Arabic answer (RTL)](docs/screenshots/03-answer-ar-rtl.png)
 
 ---
 
@@ -64,15 +62,16 @@ Settings (database, Qdrant, Ollama, refusal threshold…) live in `src/linguadoc
 ## How to test
 
 ```bash
-uv run pytest -q                 # 52 tests (in-memory SQLite, mocked LLM) — ~2 min
+uv run pytest -q                 # 52 test functions (in-memory SQLite, mocked LLM)
 ```
 
 Measurement harnesses:
 
 ```bash
-uv run python scripts/bench_latency.py     # breakdown: ingest → retrieval → rerank → LLM
-uv run python scripts/bench_ttft.py         # time to first token per top_n
-uv run python scripts/bench_num_predict.py  # throughput vs num_predict
+uv run python eval/run_hybrid.py --help      # retrieval + rerank evaluation (bge-m3)
+uv run python scripts/bench_latency.py       # latency breakdown: ingest → retrieval → rerank → LLM
+uv run python scripts/bench_ttft.py          # time to first token per top_n
+uv run python scripts/bench_num_predict.py   # throughput vs num_predict
 ```
 
 ---
@@ -112,7 +111,7 @@ The sharp edges, briefly:
 
 ## Coming soon
 
-Four features are **mocked** (`mocks.py`): they simulate a delay so the interface loading states can be exercised. Every route answers `501` until the LLM is wired in.
+Four features are **mocked** (`mocks.py`): they simulate a delay so the interface loading states can be exercised. With the default `USE_MOCK_*=true`, each route answers `200` with `"status": "coming_soon"`; setting a flag to `false` makes that route answer `501` until the real LLM route exists.
 
 - Document summary
 - Quiz
@@ -123,4 +122,35 @@ Four features are **mocked** (`mocks.py`): they simulate a delay so the interfac
 
 ## Evaluation
 
-The evaluation harness (aligned with the real app pipeline: same chunking, same parameters, separate collections) is being finalized and is not published yet.
+Offline retrieval evaluation on an aligned **UN parallel corpus** (EN · FR · ES · AR), using the same chunking and models as the app (`chunks_eval` collection, never the app's `chunks`). Full report: [`docs/results/E4_hybrid.md`](docs/results/E4_hybrid.md) · raw rows: [`docs/results/E4_hybrid.csv`](docs/results/E4_hybrid.csv).
+
+**Protocol** — 96 cross-lingual queries (12 pairs, 8 per pair, stratified sample, seed 42), 317 chunks (200 words, 40 overlap); dense `BAAI/bge-m3`, sparse `Qdrant/bm25`, RRF fusion; `BAAI/bge-reranker-v2-m3`.
+
+**Hit@k — cross-lingual, before rerank**
+
+| Strategy | Hit@1 | Hit@3 | Hit@5 | Hit@10 |
+|---|---:|---:|---:|---:|
+| Dense (bge-m3) | 0.156 | 0.417 | 0.562 | 0.729 |
+| BM25 | 0.000 | 0.021 | 0.042 | 0.094 |
+| Hybrid RRF | 0.000 | 0.271 | 0.385 | 0.573 |
+
+**Reranking — hybrid, cross-lingual**
+
+| Step | Hit@3 | Hit@5 |
+|---|---:|---:|
+| Before rerank | 0.271 | 0.385 |
+| After `bge-reranker-v2-m3` | 0.417 | 0.521 |
+| Δ | +0.146 | +0.136 |
+
+Other sets, without rerank: mono-language (100 queries) — dense 0.69 / 0.78, hybrid 1.00 / 1.00 (Hit@3 / Hit@5); exact identifiers (20 queries) — dense 0.75 / 0.75, hybrid 0.95 / 0.95.
+
+**Reading** — dense beats hybrid on cross-lingual queries; BM25 cannot cross languages and RRF pulls the correct dense chunk down. Hybrid wins on same-language and exact-identifier queries. The reranker adds ~14 points at fixed `top_n`, but the pipeline ceiling is 0.573: if the gold chunk is not in the 10 hybrid candidates, reranking cannot recover it.
+
+**Caveats** — `Hit@k` means "at least one relevant chunk in the top k" (not strict recall over all golds); 8 queries per language pair, no confidence intervals; reranking measured on hybrid only. MRR is not computed by the current harness.
+
+**Reproduce** — the raw UN files are not versioned; download `UNv1.0.testsets.tar.gz` from [the UN corpus page](https://www.un.org/dgacm/en/content/uncorpus/download), copy `UNv1.0.devset.{ar,en,es,fr}` to `eval/datasets/un/`, then:
+
+```bash
+uv run python eval/prepare_un.py
+uv run python eval/run_hybrid.py --help
+```
